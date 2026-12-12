@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Recipe Generator</title>
+<title>AI Recipe Generator by Devqora</title>
+<meta name="author" content="Devqora">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -68,6 +69,7 @@ textarea:focus,input:focus,button:focus-visible{outline:2px solid var(--mint);ou
 @keyframes sh{to{background-position:-200% 0}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .hidden{display:none!important}
+.credit{text-align:center;color:var(--muted);font-size:12.5px;margin:28px 0 0;padding-top:16px;border-top:1px solid #263B30}.credit b{color:var(--mint)}.credit small{color:#6E8577;font-size:11px}
 </style>
 </head>
 <body>
@@ -142,7 +144,7 @@ function home(){return `
     <label for="avoid">ALLERGIES / AVOID</label><input type="text" id="avoid" value="${esc(st.avoid)}" placeholder="e.g. peanuts, shellfish">
     <button class="btn" data-act="gen" ${st.loading?"disabled":""}>${st.loading?'<span class="spin"></span>Cooking up ideas…':"✦ Generate my recipe"}</button>
   </div>
-  ${st.history.length?`<h2 style="margin-top:26px">Recently generated</h2>${st.history.slice(0,5).map((r,i)=>rrow(r,i,"h")).join("")}`:""}`}
+  ${st.history.length?`<h2 style="margin-top:26px">Recently generated</h2>${st.history.slice(0,5).map((r,i)=>rrow(r,i,"h")).join("")}`:""}<p class="credit">Developed by <b>Devqora</b> and team<br><small>AI Recipe Generator · v1.2.0</small></p>`}
 
 function recipeView(){
   const errBox=st.error?`<div class="warn" role="alert">${esc(st.error)}<div class="row"><button class="btn" data-act="retry">↻ Try again</button><button class="obtn" data-act="showsample">See a sample recipe</button></div></div>`:"";
@@ -183,7 +185,7 @@ function profileView(){return `<h1>Your kitchen profile</h1>
     <label for="tok">APP TOKEN (ONLY IF THE SERVER SETS ONE)</label><input type="text" id="tok" autocomplete="off" value="${esc(L.get("token",""))}">
     <button class="btn" data-act="saveprefs">Save preferences</button></div>
   <div class="card demo">This web version runs on the same server as the Android app. Saved recipes and the list stay in this browser only.</div>
-  <p class="muted">Nutrition values are estimates. Always verify ingredients, allergens and food safety.</p>`}
+  <p class="muted">Nutrition values are estimates. Always verify ingredients, allergens and food safety.</p><p class="credit">Developed by <b>Devqora</b> and team<br><small>AI Recipe Generator · v1.2.0</small></p>`}
 
 function cookView(){const r=st.recipe,i=st.cook,last=i===r.steps.length-1;return `<div class="kicker">COOKING MODE · STEP ${i+1} OF ${r.steps.length}</div><div class="htitle" style="margin-top:6px">${esc(r.title)}</div>
   <div class="bar"><div style="width:${(i+1)/r.steps.length*100}%"></div></div>
@@ -197,7 +199,7 @@ function render(keepScroll){
   m.innerHTML=st.cook!==null&&st.recipe?cookView():({Home:home,Create:recipeView,Saved:savedView,Profile:profileView})[st.tab]();
   $("nav").classList.toggle("hidden",st.cook!==null);
   $("nav").innerHTML=TABS.map(([t,ic])=>`<button role="tab" data-tab="${t}" aria-selected="${st.tab===t}"><b>${ic}</b>${t==="Saved"&&st.saved.length?`Saved (${st.saved.length})`:t}</button>`).join("");
-  const p=$("pill");p.textContent=st.ai===null?"CONNECTING":st.ai?"AI ONLINE":"DEMO MODE";p.classList.toggle("off",!st.ai);
+  const p=$("pill");p.textContent=st.ai===null?"CONNECTING":st.ai?"AI ONLINE":"AI OFFLINE";p.classList.toggle("off",!st.ai);
   m.scrollTop=keepScroll?y:0;
 }
 function go(tab){st.tab=tab;st.cook=null;stopVoice();render()}

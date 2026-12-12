@@ -8,7 +8,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import * as Speech from "expo-speech";
 
-const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL || "http://10.0.2.2:4000";
+const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL || "https://ai-recipe-generator-ig3r.onrender.com";
 const REQUEST_TIMEOUT_MS = 90_000;
 
 type Recipe = {
@@ -129,7 +129,7 @@ export default function App() {
   async function checkApi(url: string) {
     setApi("checking");
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 8000);
+    const timer = setTimeout(() => ctrl.abort(), 60_000);
     try {
       const r = await fetch(`${url}/health`, { signal: ctrl.signal });
       const j = await r.json();
@@ -345,6 +345,7 @@ export default function App() {
           </>}
           <Text style={[s.sectionTitle, { marginTop: 26 }]}>Your kitchen companion</Text>
           <View style={s.featureRow}><Feature title="AI powered" sub="Personalised ideas" /><Feature title="Less waste" sub="Use what you have" /></View>
+          <Credit />
         </>}
 
         {tab === "Create" && <>{recipe
@@ -404,9 +405,10 @@ export default function App() {
               <TouchableOpacity style={s.primaryBtnHalf} onPress={saveServer}><Text style={s.primaryText}>Save & test</Text></TouchableOpacity>
               <TouchableOpacity style={s.outlineHalf} onPress={() => checkApi(serverUrl)}><Text style={s.outlineText}>Retry</Text></TouchableOpacity>
             </View>
-            <Text style={s.muted}>Emulator: http://10.0.2.2:4000 · Phone on same Wi-Fi: http://YOUR-PC-IP:4000 · Hosted: your https address.</Text>
+            <Text style={s.muted}>Default: the hosted server. Local testing: http://10.0.2.2:4000 (emulator) or http://YOUR-PC-IP:4000 (same Wi-Fi). The free server can take ~50 s to wake up.</Text>
           </View>
           <Text style={s.muted}>Nutrition values are estimates. Always verify ingredients, allergens and food safety.</Text>
+          <Credit />
         </>}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -437,6 +439,9 @@ function RecipeRow({ r, onPress, onLongPress }: { r: Recipe; onPress: () => void
     <Text style={s.savedTitle}>{r.title}</Text>
     <Text style={s.muted}>{r.cuisine} · {totalMinutes(r)} min · {r.difficulty} · {r.nutrition.calories} kcal</Text>
   </TouchableOpacity>;
+}
+function Credit() {
+  return <View style={s.credit}><Text style={s.creditText}>Developed by <Text style={s.creditBrand}>Devqora</Text> and team</Text><Text style={s.creditSub}>AI Recipe Generator · v1.2.0</Text></View>;
 }
 function Feature({ title, sub }: { title: string; sub: string }) {
   return <View style={s.feature}><Text style={s.featureTitle}>{title}</Text><Text style={s.muted}>{sub}</Text></View>;
@@ -527,4 +532,6 @@ const s = StyleSheet.create({
   cookTitle: { color: "#F4FFF7", fontSize: 20, fontWeight: "900", marginTop: 6 },
   progressTrack: { height: 6, backgroundColor: "#263B30", borderRadius: 3, marginTop: 14, overflow: "hidden" }, progressFill: { height: 6, backgroundColor: "#A5E8B8" },
   cookStep: { color: "#F4FFF7", fontSize: 26, lineHeight: 38, fontWeight: "700" },
+  credit: { alignItems: "center", marginTop: 28, paddingTop: 16, borderTopWidth: 1, borderTopColor: "#263B30" },
+  creditText: { color: "#A9BDB0", fontSize: 12 }, creditBrand: { color: "#A5E8B8", fontWeight: "900" }, creditSub: { color: "#6E8577", fontSize: 11, marginTop: 4 },
 });

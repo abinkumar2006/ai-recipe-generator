@@ -1,4 +1,6 @@
-# AI Recipe Generator (v1.1)
+# AI Recipe Generator (v1.2)
+
+Developed by **Devqora** and team.
 
 Expo React Native app (Android + iOS) plus a web version, with an Express backend that uses **Groq** (default) or OpenAI. Turn what's in your kitchen into a recipe, scan ingredients from a photo, cook step by step with voice, and keep favourites and a shopping list on the device.
 

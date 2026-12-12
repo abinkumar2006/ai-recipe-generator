@@ -2,7 +2,7 @@
   "expo": {
     "name": "AI Recipe Generator",
     "slug": "ai-recipe-generator",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -11,32 +11,44 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.abinkumar.airecipegenerator",
       "infoPlist": {
-        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
       }
     },
     "android": {
       "package": "com.abinkumar.airecipegenerator",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#101A16",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "permissions": ["CAMERA"],
+      "permissions": [
+        "CAMERA"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      ["expo-image-picker", {
-        "photosPermission": "Allow AI Recipe Generator to read photos of your ingredients.",
-        "cameraPermission": "Allow AI Recipe Generator to take photos of your ingredients."
-      }],
-      ["expo-build-properties", {
-        "android": { "usesCleartextTraffic": true }
-      }]
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow AI Recipe Generator to read photos of your ingredients.",
+          "cameraPermission": "Allow AI Recipe Generator to take photos of your ingredients."
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ]
   }
 }
