@@ -1,4 +1,4 @@
-# AI Recipe Generator (v1.2)
+# AI Recipe Generator (v2.0)
 
 Developed by **Devqora** and team.
 
@@ -43,6 +43,9 @@ In the app open **Profile > Server settings** and enter the backend address:
 - Android emulator: `http://10.0.2.2:4000`
 - Phone on the same Wi-Fi: `http://YOUR-PC-IP:4000` (allow Node through the firewall)
 - Hosted: `https://your-api.onrender.com`
+
+### Update the web version
+The site at `/` is the Expo app built for the web. After changing `mobile/App.tsx` run `cd mobile && npm run build:web`, then re-add the phone-width styles at the top of `backend/public/index.html` (see git history) and commit.
 
 ## 3. Build installable apps
 ### Android APK (no account needed)

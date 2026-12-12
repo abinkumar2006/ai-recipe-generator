@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0 — redesign
+- New UI: warm dark theme with orange gradients, Ionicons, floating tab bar, greeting header with live server status.
+- Home: ingredient chips with quick-add suggestions, photo scan tiles, collapsible preferences with segmented controls.
+- Recipe: gradient hero with meta pills, action bar, Ingredients / Steps / Nutrition tabs, tickable ingredient checklist with "have" tags, step timeline, macro bar.
+- Saved: searchable 2-column grid. Profile: avatar card with stats, shopping list, preferences, server settings.
+- Cooking mode: large step number, gradient progress, read-aloud per step. Haptic feedback throughout.
+- The web version is now the same app as the APK (Expo web build served by the backend at /).
+
 ## 1.2.0
 - Groq support (default when GROQ_API_KEY is set): gpt-oss-120b for recipes, Qwen vision for photo scanning, JSON mode + zod validation. OpenAI still works.
 - The backend now serves a web version of the app at `/`, so one hosted URL is the demo link and the Android app's backend.

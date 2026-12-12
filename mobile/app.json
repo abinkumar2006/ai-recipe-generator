@@ -2,11 +2,11 @@
   "expo": {
     "name": "AI Recipe Generator",
     "slug": "ai-recipe-generator",
-    "version": "1.2.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#101A16",
+    "backgroundColor": "#0A0E0C",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.abinkumar.airecipegenerator",
@@ -18,9 +18,9 @@
     },
     "android": {
       "package": "com.abinkumar.airecipegenerator",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
-        "backgroundColor": "#101A16",
+        "backgroundColor": "#0A0E0C",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
