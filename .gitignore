@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.expo/
+mobile/android/
+mobile/ios/
+*.apk
+*.aab
+*.ipa
+*.keystore

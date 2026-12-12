@@ -1,0 +1,17 @@
+# One-click hosting on Render (free tier works). Set GROQ_API_KEY in the Render dashboard.
+# The service URL is both the web app (/) and the Android app's backend.
+services:
+  - type: web
+    name: ai-recipe-generator-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: GROQ_API_KEY
+        sync: false
+      - key: AI_PROVIDER
+        value: groq

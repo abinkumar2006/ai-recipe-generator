@@ -1,0 +1,23 @@
+# Changelog
+
+## 1.2.0
+- Groq support (default when GROQ_API_KEY is set): gpt-oss-120b for recipes, Qwen vision for photo scanning, JSON mode + zod validation. OpenAI still works.
+- The backend now serves a web version of the app at `/`, so one hosted URL is the demo link and the Android app's backend.
+- Content Security Policy tuned for the web app; 13 tests.
+
+## 1.1.0
+### Fixed
+- `npm install` in backend failed (openai 5.x required zod 3, project used zod 4). Upgraded `openai`.
+- AI output was parsed with a bare `JSON.parse`; a markdown fence or partial answer crashed the request. Now uses OpenAI structured outputs (JSON schema), tolerant parsing and zod validation with safe defaults.
+- "Take a photo" was advertised but only the gallery picker existed. Added camera capture.
+- Installed builds could not reach a backend: the URL was baked in at build time. Added in-app Server settings.
+- Release APKs block plain `http://` addresses on Android; enabled cleartext for local testing.
+- Saved recipes were matched by title only; now have stable ids. Shopping list and history were lost on restart; now persisted.
+- Missing fields in a recipe crashed the screen; recipes are normalised before display.
+- Network calls had no timeout; now 90 s with clear messages.
+- Android back button closed the app from any tab.
+
+### Added
+- Difficulty and max-time filters, "Try another" recipe, recently generated list, cooking mode, share recipe/list, saved search and delete, servings stepper, merge/replace detected ingredients, profile defaults incl. always-avoid list.
+- Backend: per-endpoint AI rate limit, optional `APP_API_TOKEN`, trust-proxy for hosting, prompt hardening, 413 for oversized images, graceful shutdown, OpenAI timeout.
+- Tests (`npm test`), Dockerfile, `render.yaml`, `eas.json`, custom app icon, iOS bundle id.

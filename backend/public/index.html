@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Recipe Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#101A16;--card:#1B2A23;--line:#314B3C;--ink:#F4FFF7;--soft:#D7E8DC;--muted:#A9BDB0;--mint:#A5E8B8;--mint2:#8DD6A6;--dark:#102018;--field:#111E17;--warn:#4B3820}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:#0A110E;color:var(--ink);font:15px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;display:flex;justify-content:center;align-items:center;overflow-x:clip}
+.phone{width:100%;max-width:430px;height:100dvh;background:var(--bg);display:flex;flex-direction:column;position:relative;overflow:hidden}
+@media(min-width:600px){body{padding:24px}.phone{height:min(880px,calc(100dvh - 48px));border-radius:36px;border:8px solid #1d2b24;box-shadow:0 30px 80px #0008}}
+header{padding:18px 22px 14px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #263B30}
+.brand{color:var(--mint2);font-size:11px;font-weight:800;letter-spacing:.12em}
+.htitle{font-size:18px;font-weight:800;margin-top:2px}
+.pill{font-size:10px;font-weight:800;padding:6px 10px;border-radius:20px;background:#174B36;color:#D9FBE4}
+.pill.off{background:var(--warn)}
+main{flex:1;overflow-y:auto;padding:20px 20px 30px}
+nav{display:flex;height:68px;background:#17251D;border-top:1px solid #2B4134}
+nav button{flex:1;background:none;border:0;color:#789184;font:inherit;font-size:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}
+nav button b{font-size:20px;font-weight:400;line-height:1}
+nav button[aria-selected=true]{color:var(--mint);font-weight:800}
+.kicker{color:var(--mint2);font-size:11px;font-weight:800;letter-spacing:.1em;margin-top:8px}
+h1{font-size:34px;line-height:1.08;font-weight:800;margin:10px 0 0}
+h2{font-size:19px;font-weight:800;margin:0 0 12px}
+.muted{color:var(--muted);font-size:13.5px;margin-top:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:17px;margin-top:20px}
+label,.label{display:block;color:#91B7A0;font-size:11px;font-weight:800;letter-spacing:.08em;margin:17px 0 9px}
+textarea,input[type=text]{width:100%;background:var(--field);border:1px solid transparent;border-radius:12px;padding:12px 13px;color:var(--ink);font:16px "Plus Jakarta Sans",sans-serif}
+textarea{min-height:80px;resize:vertical}
+textarea:focus,input:focus,button:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{border:1px solid #45624F;border-radius:20px;padding:8px 13px;background:none;color:#C5D8CC;font:700 12px "Plus Jakarta Sans",sans-serif;cursor:pointer;min-height:36px}
+.chip[aria-pressed=true]{background:var(--mint);border-color:var(--mint);color:var(--dark)}
+.btn{width:100%;border:0;border-radius:13px;padding:15px;background:var(--mint);color:var(--dark);font:800 14px "Plus Jakarta Sans",sans-serif;cursor:pointer;margin-top:20px;min-height:48px}
+.btn:disabled{opacity:.6}
+.obtn{flex:1;border:1px solid #53745F;border-radius:12px;padding:12px;background:none;color:#BCEBC9;font:800 12.5px "Plus Jakarta Sans",sans-serif;cursor:pointer;min-height:44px;width:100%}
+.row{display:flex;gap:8px;margin-top:12px}
+.row .btn{margin-top:0;flex:1}
+.between{display:flex;justify-content:space-between;align-items:center}
+.link{background:none;border:0;color:var(--mint);font:800 12px "Plus Jakarta Sans",sans-serif;cursor:pointer;padding:6px}
+.stepper{display:flex;align-items:center;gap:14px}
+.stepper button{width:42px;height:42px;border-radius:50%;border:1px solid #53745F;background:none;color:#BCEBC9;font-size:20px;font-weight:800;cursor:pointer}
+.stepper span{font-size:20px;font-weight:800;min-width:28px;text-align:center}
+.stats{display:flex;background:var(--card);border-radius:15px;padding:15px;margin-top:20px}
+.stat{flex:1;text-align:center}.stat b{display:block;font-size:19px}.stat small{color:#8EAA99;font-size:10px;font-weight:800}
+.li{color:var(--soft);font-size:14px;margin:0 0 7px}
+.step{display:flex;gap:12px;margin-bottom:14px}
+.step i{flex:none;width:27px;height:27px;border-radius:50%;background:var(--mint);color:var(--dark);font-style:normal;font-weight:800;display:grid;place-items:center;font-size:13px}
+.step p{margin:0;color:var(--soft);font-size:14px}
+.rcard{display:block;width:100%;text-align:left;background:var(--card);border:0;border-radius:14px;padding:15px 16px;margin-top:12px;color:var(--ink);font:inherit;cursor:pointer}
+.rcard b{font-size:16px}
+.check{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #304538;padding:11px 0;color:var(--soft);font:inherit;cursor:pointer}
+.check.done{color:#6E8577;text-decoration:line-through}
+.warn{background:var(--warn);color:#FFE3B8;border-radius:12px;padding:12px;font-size:13px;font-weight:700;margin-bottom:6px}
+.demo{background:#17251D;border:1px dashed #45624F;border-radius:12px;padding:10px 12px;font-size:12.5px;color:var(--muted)}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid var(--dark);border-right-color:transparent;border-radius:50%;animation:s .8s linear infinite;vertical-align:-3px;margin-right:8px}
+@keyframes s{to{transform:rotate(360deg)}}
+.bar{height:6px;background:#263B30;border-radius:3px;margin-top:14px;overflow:hidden}.bar div{height:100%;background:var(--mint)}
+.cookstep{font-size:25px;line-height:1.45;font-weight:700;margin:24px 0}
+.toast{position:absolute;left:16px;right:16px;bottom:84px;background:#24382E;border:1px solid #45624F;border-radius:14px;padding:12px 14px;font-size:13.5px;box-shadow:0 10px 30px #0008;transition:.25s;opacity:0;transform:translateY(10px);pointer-events:none}
+.toast.on{opacity:1;transform:none;pointer-events:auto}
+.toast .row{margin-top:10px}
+.skel{height:14px;border-radius:7px;background:linear-gradient(90deg,#1B2A23,#263B30,#1B2A23);background-size:200%;animation:sh 1.2s infinite;margin:10px 0}
+@keyframes sh{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="phone">
+  <header>
+    <div><div class="brand">FRESHMIND ✦</div><div class="htitle">AI Recipe Generator</div></div>
+    <span class="pill" id="pill">CONNECTING</span>
+  </header>
+  <main id="main"><p class="muted">Loading the demo…</p></main>
+  <nav id="nav" role="tablist"></nav>
+  <div class="toast" id="toast" role="status"></div>
+</div>
+<input type="file" id="cam" accept="image/*" capture="environment" class="hidden">
+<input type="file" id="gal" accept="image/*" class="hidden">
+<script>
+{
+const CUISINES=["Any","Indian","South Indian","Italian","Chinese","Mexican","Thai","Mediterranean"];
+const MEALS=["Breakfast","Lunch","Dinner","Snack","Dessert"];
+const DIETS=["No restriction","Vegetarian","Vegan","Eggetarian","High protein","Gluten-free","Low carb"];
+const LEVELS=["Any","Easy","Medium","Hard"];
+const TIMES=["Any","15","30","45","60"];
+const TABS=[["Home","⌂"],["Create","✦"],["Saved","♡"],["Profile","☻"]];
+const SAMPLE={title:"Tomato Onion Pulao",description:"A one-pot spiced rice with soft tomatoes and caramelised onion. Sample recipe shown until you generate your own.",cuisine:"Indian",mealType:"Dinner",prepMinutes:10,cookMinutes:25,servings:2,difficulty:"Easy",ingredients:[{name:"basmati rice",quantity:"1 cup"},{name:"tomato, chopped",quantity:"2"},{name:"onion, sliced",quantity:"1 large"},{name:"oil or ghee",quantity:"1 tbsp"},{name:"cumin seeds",quantity:"1 tsp"},{name:"garam masala",quantity:"½ tsp"},{name:"salt",quantity:"to taste"},{name:"water",quantity:"2 cups"}],steps:["Rinse the rice until the water runs clear, then soak it for 10 minutes and drain.","Heat the oil in a pot, add cumin seeds and let them sizzle for 30 seconds.","Add the onion and cook on medium heat for 6 to 8 minutes until golden.","Stir in the tomato, garam masala and salt; cook until the tomato softens, about 4 minutes.","Add the rice and water, bring to a boil, then cover and simmer on low for 12 minutes.","Turn off the heat, rest covered for 5 minutes, fluff with a fork and serve."],nutrition:{calories:410,proteinGrams:8,carbsGrams:78,fatGrams:8},tips:["Toast the rice in the oil for a minute before adding water for separate grains.","Add a handful of peas or spinach for extra colour."],allergenNotes:"Contains no common major allergens as listed, but check spice blends for traces of gluten or mustard."};
+
+const L={get(k,d){try{const v=localStorage.getItem("arg-"+k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem("arg-"+k,JSON.stringify(v))}catch{}}};
+const st={tab:"Home",ingredients:"tomato, onion, rice",cuisine:"Any",meal:"Dinner",diet:"No restriction",level:"Any",time:"Any",servings:2,avoid:"",
+  recipe:null,saved:L.get("saved",[]),history:L.get("history",[]),shop:L.get("shop",[]),name:"Home Cook",search:"",loading:false,detecting:false,cook:null,speaking:false,ai:null,tts:null};
+const prefs=L.get("prefs",null);
+if(prefs){st.name=prefs.name||st.name;st.diet=prefs.diet||st.diet;st.cuisine=prefs.cuisine||st.cuisine;st.servings=prefs.servings||st.servings;st.avoid=prefs.avoid||""}
+
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+const mins=r=>(+r.prepMinutes||0)+(+r.cookMinutes||0);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+let toastT;
+function toast(html,actions){const t=$("toast");t.innerHTML=html+(actions?`<div class="row">${actions.map((a,i)=>`<button class="obtn" data-ta="${i}">${esc(a[0])}</button>`).join("")}</div>`:"");t.classList.add("on");clearTimeout(toastT);
+  if(actions)t.querySelectorAll("[data-ta]").forEach(b=>b.onclick=()=>{actions[+b.dataset.ta][1]();t.classList.remove("on")});else toastT=setTimeout(()=>t.classList.remove("on"),3200)}
+
+function normalize(r){r=r||{};return{id:r.id||uid(),title:r.title||"Untitled recipe",description:r.description||"",cuisine:r.cuisine||"Any",mealType:r.mealType||"",prepMinutes:+r.prepMinutes||0,cookMinutes:+r.cookMinutes||0,servings:+r.servings||2,difficulty:r.difficulty||"Medium",
+  ingredients:Array.isArray(r.ingredients)?r.ingredients.map(i=>typeof i==="string"?{name:i,quantity:""}:{name:String(i.name||""),quantity:String(i.quantity||"")}):[],steps:Array.isArray(r.steps)?r.steps.map(String):[],
+  nutrition:{calories:0,proteinGrams:0,carbsGrams:0,fatGrams:0,...(r.nutrition||{})},tips:Array.isArray(r.tips)?r.tips.map(String):[],allergenNotes:r.allergenNotes||""}}
+
+function parseJson(text){const t=String(text).trim().replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"");try{return JSON.parse(t)}catch{const a=t.indexOf("{"),b=t.lastIndexOf("}");if(a>=0&&b>a)return JSON.parse(t.slice(a,b+1));throw new Error("bad json")}}
+let aiReady;
+const apiToken=()=>L.get("token","");
+function getAi(){return aiReady||(aiReady=(async()=>{try{const r=await fetch("/health");const j=await r.json();st.ai=j.aiConfigured?true:false;st.imagesOk=st.ai}catch{st.ai=false}return st.ai})())}
+async function api(path,body){let r;try{r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json",...(apiToken()?{"x-app-token":apiToken()}:{})},body:JSON.stringify(body)})}catch{throw{code:"offline"}}
+  const d=await r.json().catch(()=>({}));if(r.status===429)throw{code:"rate_limited"};if(r.status===503)throw{code:"unavailable"};if(r.status===401)throw{code:"token"};if(!r.ok)throw{code:"server",message:d.error};return d}
+const ERR_EXTRA={offline:"Can't reach the server. Check your connection and try again.",token:"This server needs an app token. Add it under Profile.",server:"The AI couldn't make a recipe this time. Tap Try again."};
+const ERR={unavailable:"The server has no AI key yet. Add GROQ_API_KEY on the server and restart it.",not_granted:"AI access was not allowed. Reload the page and choose \"Allow use of Claude\" when asked.",sampling_disabled:"Claude isn't available for this account here.",rate_limited:"Too many requests right now (the server allows a few per minute). Wait a minute and try again.",session_expired:"Your sign-in expired. Sign in to claude.ai again and reload.",invalid_json:"The AI answer came back in the wrong format. Tap Try again.",refused:"The AI declined this request. Try different ingredients.",empty_completion:"The AI gave an empty answer. Tap Try again.",image_rejected:"That photo couldn't be read. Try a smaller JPEG or PNG.",images_unavailable:"Photo scanning isn't available here. Type your ingredients instead."};
+const errText=e=>ERR_EXTRA[e&&e.code]||ERR[e&&e.code]||"Something went wrong talking to the AI. Tap Try again.";
+
+const chips=(key,vals)=>`<div class="chips">${vals.map(v=>`<button class="chip" data-chip="${key}" data-v="${esc(v)}" aria-pressed="${st[key]===v}">${esc(v)}</button>`).join("")}</div>`;
+const stepper=()=>`<div class="stepper"><button data-act="svm" aria-label="Fewer servings">−</button><span>${st.servings}</span><button data-act="svp" aria-label="More servings">+</button></div>`;
+const rrow=(r,i,src)=>`<button class="rcard" data-open="${src}:${i}"><b>${esc(r.title)}</b><div class="muted" style="margin-top:4px">${esc(r.cuisine)} · ${mins(r)} min · ${esc(r.difficulty)} · ${esc(r.nutrition.calories)} kcal</div></button>`;
+
+function home(){return `
+  ${st.ai===false?`<div class="warn">${esc(ERR.unavailable)}</div>`:""}
+  <div class="kicker">HI ${esc(st.name.toUpperCase())} · COOK SMARTER</div>
+  <h1>What's in your kitchen today?</h1>
+  <p class="muted">Tell us what you have. Let AI find your next favourite meal.</p>
+  <div class="card">
+    <div class="between"><label for="ing" style="margin:0 0 9px">YOUR INGREDIENTS</label><button class="link" data-act="clear">Clear</button></div>
+    <textarea id="ing" placeholder="e.g. tomato, eggs, spinach">${esc(st.ingredients)}</textarea>
+    <div class="row"><button class="obtn" data-act="cam" ${st.detecting?"disabled":""}>${st.detecting?"Scanning…":"◉ Take photo"}</button><button class="obtn" data-act="gal" ${st.detecting?"disabled":""}>▧ From gallery</button></div>
+    <span class="label">CUISINE</span>${chips("cuisine",CUISINES)}
+    <span class="label">MEAL</span>${chips("meal",MEALS)}
+    <span class="label">DIET</span>${chips("diet",DIETS)}
+    <span class="label">DIFFICULTY</span>${chips("level",LEVELS)}
+    <span class="label">MAX TIME (MINUTES)</span>${chips("time",TIMES)}
+    <span class="label">SERVINGS</span>${stepper()}
+    <label for="avoid">ALLERGIES / AVOID</label><input type="text" id="avoid" value="${esc(st.avoid)}" placeholder="e.g. peanuts, shellfish">
+    <button class="btn" data-act="gen" ${st.loading?"disabled":""}>${st.loading?'<span class="spin"></span>Cooking up ideas…':"✦ Generate my recipe"}</button>
+  </div>
+  ${st.history.length?`<h2 style="margin-top:26px">Recently generated</h2>${st.history.slice(0,5).map((r,i)=>rrow(r,i,"h")).join("")}`:""}`}
+
+function recipeView(){
+  const errBox=st.error?`<div class="warn" role="alert">${esc(st.error)}<div class="row"><button class="btn" data-act="retry">↻ Try again</button><button class="obtn" data-act="showsample">See a sample recipe</button></div></div>`:"";
+  if(st.loading&&!st.recipe)return `<div class="kicker">GENERATING</div><h1>Cooking up ideas…</h1><p class="muted" id="prog" aria-live="polite">${esc(st.progress||"")}</p><p class="muted">A recipe usually takes a few seconds.</p><div class="card">${"<div class=skel></div>".repeat(6)}</div>`;
+  if(st.error&&!st.recipe)return `<div class="kicker">COULDN'T GENERATE</div><h1>Let's try that again</h1>${errBox}<button class="obtn" style="margin-top:12px" data-tab="Home">‹ Back to ingredients</button>`;
+  const r=st.recipe;
+  if(!r)return `<div class="card"><h2>Create a recipe</h2><p class="muted">Enter ingredients on Home and tap Generate.</p><button class="btn" data-tab="Home">Go to ingredients</button></div>`;
+  const saved=st.saved.some(x=>x.id===r.id||x.title===r.title);
+  return `${errBox}<div class="kicker">${esc(r.cuisine.toUpperCase())}${r.mealType?" · "+esc(r.mealType.toUpperCase()):""} · ${esc(r.difficulty.toUpperCase())}</div>
+  <h1>${esc(r.title)}</h1><p class="muted">${esc(r.description)}</p>
+  <div class="stats"><div class="stat"><b>${esc(r.prepMinutes)}m</b><small>PREP</small></div><div class="stat"><b>${esc(r.cookMinutes)}m</b><small>COOK</small></div><div class="stat"><b>${esc(r.servings)}</b><small>SERVES</small></div></div>
+  <div class="row"><button class="btn" data-act="save">${saved?"♥ Saved":"♡ Save"}</button><button class="obtn" data-act="shop">＋ Shopping list</button></div>
+  <div class="row"><button class="obtn" data-act="copy">⧉ Copy recipe</button><button class="obtn" data-act="another" ${st.loading?"disabled":""}>${st.loading?"Thinking…":"↻ Try another"}</button></div>
+  <div class="card"><h2>Ingredients</h2>${r.ingredients.map(i=>`<p class="li">•  ${esc(i.quantity)} ${esc(i.name)}</p>`).join("")}</div>
+  <div class="card"><h2>Cooking steps</h2>${r.steps.map((s,i)=>`<div class="step"><i>${i+1}</i><p>${esc(s)}</p></div>`).join("")}
+    <button class="btn" data-act="cook">▶ Start step-by-step cooking mode</button>
+    ${st.tts?`<div class="row"><button class="obtn" data-act="speakall">${st.speaking?"■ Stop voice":"🔊 Read all steps aloud"}</button></div>`:""}</div>
+  <div class="card"><h2>Estimated nutrition · per serving</h2><div class="stats" style="margin:0;padding:0"><div class="stat"><b>${esc(r.nutrition.calories)}</b><small>KCAL</small></div><div class="stat"><b>${esc(r.nutrition.proteinGrams)}g</b><small>PROTEIN</small></div><div class="stat"><b>${esc(r.nutrition.carbsGrams)}g</b><small>CARBS</small></div><div class="stat"><b>${esc(r.nutrition.fatGrams)}g</b><small>FAT</small></div></div></div>
+  ${r.tips.length||r.allergenNotes?`<div class="card">${r.tips.length?`<h2>Chef tips</h2>${r.tips.map(t=>`<p class="li">•  ${esc(t)}</p>`).join("")}`:""}${r.allergenNotes?`<span class="label">ALLERGEN NOTES</span><p class="muted" style="margin:0">${esc(r.allergenNotes)}</p>`:""}</div>`:""}`}
+
+function savedView(){
+  const q=st.search.trim().toLowerCase();
+  const list=st.saved.map((r,i)=>[r,i]).filter(([r])=>!q||(r.title+" "+r.cuisine+" "+r.ingredients.map(x=>x.name).join(" ")).toLowerCase().includes(q));
+  return `<h1>Your saved recipes</h1>
+  ${st.saved.length?`<input type="text" id="search" style="margin-top:16px" value="${esc(st.search)}" placeholder="Search by name, cuisine or ingredient" aria-label="Search saved recipes">`:""}
+  ${!st.saved.length?`<p class="muted">Tap ♡ Save on any recipe and it will appear here.</p>`:!list.length?`<p class="muted">No saved recipe matches that search.</p>`:list.map(([r,i])=>`<div style="position:relative">${rrow(r,i,"s")}<button class="link" style="position:absolute;right:8px;top:12px" data-del="${i}" aria-label="Remove ${esc(r.title)}">Remove</button></div>`).join("")}`}
+
+function profileView(){return `<h1>Your kitchen profile</h1>
+  <div class="card"><div class="between"><h2 style="margin:0">Shopping list</h2>${st.shop.length?`<button class="link" data-act="copyshop">Copy</button>`:""}</div>
+    ${!st.shop.length?`<p class="muted">Open a recipe and tap "+ Shopping list". Items you already listed as ingredients are skipped.</p>`:st.shop.map((x,i)=>`<button class="check ${x.done?"done":""}" data-tick="${i}">${x.done?"☑":"○"}  ${esc(x.text)}</button>`).join("")}
+    ${st.shop.length?`<div class="row"><button class="obtn" data-act="rmticked">Remove ticked</button><button class="obtn" data-act="clearshop">Clear all</button></div>`:""}</div>
+  <div class="card"><h2>Preferences</h2>
+    <label for="pname">DISPLAY NAME</label><input type="text" id="pname" value="${esc(st.name)}">
+    <span class="label">DEFAULT DIET</span>${chips("diet",DIETS)}
+    <span class="label">DEFAULT CUISINE</span>${chips("cuisine",CUISINES)}
+    <span class="label">DEFAULT SERVINGS</span>${stepper()}
+    <label for="avoid">ALWAYS AVOID</label><input type="text" id="avoid" value="${esc(st.avoid)}" placeholder="e.g. peanuts, shellfish">
+    <label for="tok">APP TOKEN (ONLY IF THE SERVER SETS ONE)</label><input type="text" id="tok" autocomplete="off" value="${esc(L.get("token",""))}">
+    <button class="btn" data-act="saveprefs">Save preferences</button></div>
+  <div class="card demo">This web version runs on the same server as the Android app. Saved recipes and the list stay in this browser only.</div>
+  <p class="muted">Nutrition values are estimates. Always verify ingredients, allergens and food safety.</p>`}
+
+function cookView(){const r=st.recipe,i=st.cook,last=i===r.steps.length-1;return `<div class="kicker">COOKING MODE · STEP ${i+1} OF ${r.steps.length}</div><div class="htitle" style="margin-top:6px">${esc(r.title)}</div>
+  <div class="bar"><div style="width:${(i+1)/r.steps.length*100}%"></div></div>
+  <p class="cookstep">${esc(r.steps[i])}</p>
+  ${st.tts?`<button class="obtn" data-act="speakstep">${st.speaking?"■ Stop reading":"▶ Read this step aloud"}</button>`:""}
+  <div class="row"><button class="obtn" data-act="prev" ${i===0?"disabled":""}>‹ Back</button><button class="btn" data-act="${last?"exitcook":"next"}">${last?"✓ Done":"Next ›"}</button></div>
+  <button class="link" style="display:block;margin:16px auto" data-act="exitcook">Exit cooking mode</button>`}
+
+function render(keepScroll){
+  const m=$("main"),y=m.scrollTop;
+  m.innerHTML=st.cook!==null&&st.recipe?cookView():({Home:home,Create:recipeView,Saved:savedView,Profile:profileView})[st.tab]();
+  $("nav").classList.toggle("hidden",st.cook!==null);
+  $("nav").innerHTML=TABS.map(([t,ic])=>`<button role="tab" data-tab="${t}" aria-selected="${st.tab===t}"><b>${ic}</b>${t==="Saved"&&st.saved.length?`Saved (${st.saved.length})`:t}</button>`).join("");
+  const p=$("pill");p.textContent=st.ai===null?"CONNECTING":st.ai?"AI ONLINE":"DEMO MODE";p.classList.toggle("off",!st.ai);
+  m.scrollTop=keepScroll?y:0;
+}
+function go(tab){st.tab=tab;st.cook=null;stopVoice();render()}
+
+function readInputs(){const g=id=>$(id)?.value;if(g("ing")!==undefined)st.ingredients=g("ing");if(g("avoid")!==undefined)st.avoid=g("avoid");if(g("pname")!==undefined)st.name=g("pname")}
+
+async function generate(different){
+  readInputs();
+  const list=st.ingredients.split(/[,\n]/).map(x=>x.trim()).filter(Boolean).slice(0,30);
+  if(!list.length){toast("Add at least one ingredient first.");return}
+  st.error=null;st.loading=true;st.progress="Connecting to AI…";st.lastDifferent=different;if(!different)st.recipe=null;go("Create");
+  const avoidTitles=different&&st.recipe?[st.recipe.title,...st.history.slice(0,4).map(h=>h.title)]:[];
+  try{
+    await getAi();if(!st.ai)throw{code:"unavailable"};st.progress="Writing your recipe…";const el=$("prog");if(el)el.textContent=st.progress;
+    const d=await api("/api/recipes/generate",{ingredients:list,preferences:{cuisine:st.cuisine,mealType:st.meal,diet:st.diet,servings:st.servings,difficulty:st.level,avoid:st.avoid.slice(0,300),...(st.time!=="Any"?{maxMinutes:+st.time}:{}),...(avoidTitles.length?{avoidTitles:avoidTitles.map(t=>t.slice(0,120))}:{})}});
+    const r=normalize(d.recipe);
+    if(!r.steps.length||!r.ingredients.length)throw{code:"invalid_json"};
+    st.recipe=r;st.history=[r,...st.history.filter(h=>h.title!==r.title)].slice(0,15);L.set("history",st.history);
+  }catch(e){st.error=errText(e)}
+  finally{st.loading=false;if(st.tab==="Create")render()}
+}
+
+async function detect(file){
+  if(!file)return;
+  await getAi();if(!st.ai||!st.imagesOk){toast(ERR.images_unavailable);return}
+  st.detecting=true;render(true);
+  try{
+    const img=await shrink(file);
+    const b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(",")[1]);fr.onerror=rej;fr.readAsDataURL(img)});
+    const d=await api("/api/ingredients/detect",{imageBase64:b64,mimeType:"image/jpeg"});
+    const found=(d.ingredients||[]).map(String).filter(Boolean);
+    if(!found.length){toast("No ingredients found. Try a closer, brighter photo.");return}
+    const unsure=(d.uncertainItems||[]).length?`<div class="muted">Not sure about: ${esc(d.uncertainItems.join(", "))}</div>`:"";
+    toast(`<b>Ingredients detected</b><div>${esc(found.join(", "))}</div>${unsure}`,[
+      ["Add to list",()=>{readInputs();const ex=st.ingredients.split(",").map(x=>x.trim()).filter(Boolean);st.ingredients=[...new Set([...ex,...found].map(x=>x.toLowerCase()))].join(", ");render(true)}],
+      ["Replace list",()=>{st.ingredients=found.join(", ");render(true)}]]);
+  }catch(e){toast(errText(e))}
+  finally{st.detecting=false;if(st.tab==="Home")render(true)}
+}
+function shrink(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?res(b):rej(new Error("encode")),"image/jpeg",.8)};im.onerror=rej;im.src=u})}
+
+function stopVoice(){if(st.tts&&st.speaking){try{st.tts.stop()}catch{}}st.speaking=false}
+async function speak(text){if(!st.tts)return;if(st.speaking){stopVoice();render(true);return}st.speaking=true;render(true);try{await st.tts.speak(text.slice(0,2000),{rate:.95})}catch{}st.speaking=false;render(true)}
+async function copy(text,msg){try{await navigator.clipboard.writeText(text);toast(msg)}catch{toast("Copy isn't allowed here.")}}
+const asText=r=>[r.title,r.description,"",`Prep ${r.prepMinutes} min · Cook ${r.cookMinutes} min · Serves ${r.servings}`,"","INGREDIENTS",...r.ingredients.map(i=>`• ${i.quantity} ${i.name}`.trim()),"","STEPS",...r.steps.map((s,i)=>`${i+1}. ${s}`),"",...(r.tips.length?["TIPS",...r.tips.map(t=>"• "+t)]:[])].join("\n");
+
+const acts={
+  clear(){st.ingredients="";render(true);$("ing").focus()},
+  cam(){readInputs();$("cam").click()},gal(){readInputs();$("gal").click()},
+  svm(){readInputs();st.servings=Math.max(1,st.servings-1);render(true)},svp(){readInputs();st.servings=Math.min(12,st.servings+1);render(true)},
+  gen(){generate(false)},another(){generate(true)},retry(){generate(!!st.lastDifferent&&!!st.recipe)},showsample(){st.error=null;st.recipe=normalize(SAMPLE);render()},
+  save(){const r=st.recipe,i=st.saved.findIndex(x=>x.id===r.id||x.title===r.title);if(i>=0)st.saved.splice(i,1);else st.saved.unshift({...r,savedAt:Date.now()});L.set("saved",st.saved);render(true)},
+  shop(){const have=new Set(st.ingredients.split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));const fresh=st.recipe.ingredients.filter(x=>!have.has(x.name.trim().toLowerCase())).map(x=>`${x.quantity} ${x.name}`.trim()).filter(t=>!st.shop.some(s=>s.text.toLowerCase()===t.toLowerCase()));st.shop.push(...fresh.map(text=>({text,done:false})));L.set("shop",st.shop);toast(fresh.length?`${fresh.length} item(s) added to your shopping list in Profile. Things you already have were skipped.`:"You already have everything, or it's on your list.")},
+  copy(){copy(asText(st.recipe),"Recipe copied. Paste it anywhere to share.")},
+  cook(){st.cook=0;render()},prev(){stopVoice();st.cook--;render()},next(){stopVoice();st.cook++;render()},exitcook(){stopVoice();st.cook=null;render()},
+  speakstep(){speak(st.recipe.steps[st.cook])},speakall(){speak(st.recipe.steps.map((s,i)=>`Step ${i+1}. ${s}`).join(" "))},
+  copyshop(){copy(st.shop.filter(x=>!x.done).map(x=>"• "+x.text).join("\n"),"Shopping list copied.")},
+  rmticked(){st.shop=st.shop.filter(x=>!x.done);L.set("shop",st.shop);render(true)},
+  clearshop(){toast("Clear the whole shopping list?",[["Clear",()=>{st.shop=[];L.set("shop",st.shop);render(true)}],["Cancel",()=>{}]])},
+  saveprefs(){readInputs();if($("tok"))L.set("token",$("tok").value.trim());L.set("prefs",{name:st.name,diet:st.diet,cuisine:st.cuisine,servings:st.servings,avoid:st.avoid});toast("Preferences saved and used for new recipes.")},
+};
+
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  const d=b.dataset;
+  if(d.tab){readInputs();go(d.tab)}
+  else if(d.chip){readInputs();st[d.chip]=d.v;render(true)}
+  else if(d.act&&acts[d.act])acts[d.act]();
+  else if(d.open){const[src,i]=d.open.split(":");st.recipe=(src==="h"?st.history:st.saved)[+i];go("Create")}
+  else if(d.del!==undefined){const r=st.saved[+d.del];toast(`Remove “${esc(r.title)}”?`,[["Remove",()=>{st.saved.splice(+d.del,1);L.set("saved",st.saved);render(true)}],["Cancel",()=>{}]])}
+  else if(d.tick!==undefined){const x=st.shop[+d.tick];x.done=!x.done;L.set("shop",st.shop);render(true)}
+});
+document.addEventListener("input",e=>{if(e.target.id==="search"){st.search=e.target.value;const pos=e.target.selectionStart;render(true);const s=$("search");s.focus();s.setSelectionRange(pos,pos)}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&st.cook!==null)acts.exitcook()});
+$("cam").onchange=e=>{detect(e.target.files[0]);e.target.value=""};
+$("gal").onchange=e=>{detect(e.target.files[0]);e.target.value=""};
+
+st.saved=st.saved.map(normalize);st.history=st.history.map(normalize);
+render();
+if("speechSynthesis" in window)st.tts={speak:t=>new Promise(res=>{const u=new SpeechSynthesisUtterance(t);u.rate=.95;u.onend=u.onerror=()=>res();speechSynthesis.cancel();speechSynthesis.speak(u)}),stop:()=>speechSynthesis.cancel()};
+getAi().then(()=>render(true));
+setTimeout(()=>{if(st.ai===null){st.ai=false;render(true)}},70000);
+}
+</script>
+</body>
+</html>
