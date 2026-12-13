@@ -66,7 +66,7 @@ function requireToken(req: express.Request, res: express.Response, next: express
 
 app.get("/health", (_req, res) => res.json({
   status: "ok", aiConfigured: Boolean(ai), provider: ai?.name ?? null, tokenRequired: Boolean(env.APP_API_TOKEN),
-  service: "ai-recipe-generator-api", version: "3.0.0", timestamp: new Date().toISOString(),
+  service: "ai-recipe-generator-api", version: "4.0.0", timestamp: new Date().toISOString(),
 }));
 
 const shortText = (max: number) => z.string().trim().max(max).transform(cleanUserText);

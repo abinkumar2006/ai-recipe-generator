@@ -9,13 +9,14 @@ import * as ImagePicker from "expo-image-picker";
 import * as Speech from "expo-speech";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from "@expo-google-fonts/plus-jakarta-sans";
 
 const HOSTED_API_URL = "https://ai-recipe-generator-ig3r.onrender.com";
 // On the web the app is served by the backend itself, so it talks to its own address.
 const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL
   || (Platform.OS === "web" && typeof window !== "undefined" && /^https?:/.test(window.location.origin) ? window.location.origin : HOSTED_API_URL);
 const REQUEST_TIMEOUT_MS = 90_000;
-const VERSION = "3.0.0";
+const VERSION = "4.0.0";
 
 type AlertButton = { text: string; onPress?: () => void; style?: "default" | "cancel" | "destructive" };
 /** Alert.alert does nothing on react-native-web, so fall back to the browser's dialogs there. */
@@ -46,12 +47,12 @@ type ApiState = "checking" | "connected" | "missing-key" | "offline";
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 type Picker = { title: string; options: string[]; value: string; onPick: (v: string) => void } | null;
 
-/* ---------- design tokens: one brand colour, neutral greys, system type ---------- */
+/* ---------- design tokens ---------- */
 const C = {
-  bg: "#F5F4F0", card: "#FFFFFF", text: "#1B1B18", sub: "#6E6D68", faint: "#A3A19B",
-  line: "#E5E3DD", fill: "#EEEDE8", brand: "#C2491D", brandSoft: "#FBEDE6", ok: "#2E7D4F", warnBg: "#FFF6E0", warnText: "#7A5A00",
+  bg: "#0B0E14", card: "#161B24", text: "#F1F5F9", sub: "#94A3B8", faint: "#5F6B7D", ink: "#1E2633",
+  line: "#2A3140", lineSoft: "#1E2430", fill: "#1E2430", brand: "#22B36B", brandDark: "#7BE3AE", brandSoft: "#14301F",
+  ok: "#22B36B", rose: "#F0607A", warnBg: "#2E2610", warnText: "#F5D27A",
 };
-const SP = 16;
 
 const KEYS = {
   saved: "ai-recipe-generator-saved-v1",
@@ -128,6 +129,7 @@ export default function App() {
   const [cookStep, setCookStep] = useState<number | null>(null);
   const [picker, setPicker] = useState<Picker>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
+  const [fontsLoaded] = useFonts({ PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold });
 
   useEffect(() => { loadData(); }, []);
   useEffect(() => { checkApi(serverUrl); }, [serverUrl]);
@@ -318,204 +320,252 @@ export default function App() {
   const suggestions = SUGGESTIONS.filter(x => !items.includes(x)).slice(0, 6);
   const open = (title: string, options: string[], value: string, onPick: (v: string) => void) => setPicker({ title, options, value, onPick });
 
+  if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
+
   /* ---------- cooking mode ---------- */
   if (recipe && cookStep !== null) {
     const step = recipe.steps[cookStep];
     const last = cookStep === recipe.steps.length - 1;
     return <View style={s.cookRoot}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle="light-content" />
       <View style={s.cookBar}>
-        <Pressable onPress={() => { stopSpeaking(); setCookStep(null); }} hitSlop={10}><Text style={s.navLink}>Done</Text></Pressable>
+        <IconBtn icon="close" label="Close cooking mode" onPress={() => { stopSpeaking(); setCookStep(null); }} />
         <Text style={s.cookCounter}>Step {cookStep + 1} of {recipe.steps.length}</Text>
-        <Pressable onPress={() => speaking ? stopSpeaking() : speak(step)} hitSlop={10} accessibilityLabel="Read step aloud">
-          <Ionicons name={speaking ? "stop-circle-outline" : "volume-medium-outline"} size={24} color={C.brand} />
-        </Pressable>
+        <IconBtn icon={speaking ? "stop" : "volume-high-outline"} label="Read step aloud" onPress={() => speaking ? stopSpeaking() : speak(step)} />
       </View>
-      <View style={s.progressTrack}><View style={[s.progressFill, { width: `${((cookStep + 1) / recipe.steps.length) * 100}%` }]} /></View>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 24 }}>
-        <Text style={s.cookRecipe}>{recipe.title}</Text>
+      <View style={s.cookBars}>
+        {recipe.steps.map((_, i) => <View key={i} style={[s.cookBarSeg, i <= cookStep && { backgroundColor: C.brand }]} />)}
+      </View>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 24, paddingTop: 36 }}>
+        <Text style={s.cookNum}>{String(cookStep + 1).padStart(2, "0")}</Text>
         <Text style={s.cookStep}>{step}</Text>
+        <Text style={s.cookRecipe}>{recipe.title}</Text>
       </ScrollView>
       <View style={s.cookFooter}>
-        <Button kind="secondary" style={{ flex: 1 }} label="Previous" disabled={cookStep === 0}
-          onPress={() => { stopSpeaking(); setCookStep(cookStep - 1); }} />
-        <Button style={{ flex: 1 }} label={last ? "Finish" : "Next"}
+        <Pressable onPress={() => { stopSpeaking(); setCookStep(cookStep - 1); }} disabled={cookStep === 0}
+          style={[s.cookBack, cookStep === 0 && { opacity: 0.35 }]} accessibilityLabel="Previous step">
+          <Ionicons name="arrow-back" size={22} color={C.text} />
+        </Pressable>
+        <Button style={{ flex: 1 }} icon={last ? "checkmark" : "arrow-forward"} label={last ? "Finish" : "Next step"}
           onPress={() => { stopSpeaking(); tap(); last ? setCookStep(null) : setCookStep(cookStep + 1); }} />
       </View>
     </View>;
   }
 
-  const titles: Record<Tab, string> = { Home: "Cook", Create: "Recipe", Saved: "Saved", Profile: "Profile" };
+  const firstName = profileName.trim() && profileName.trim() !== "Home Cook" ? profileName.trim().split(/\s+/)[0] : "";
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const titles: Record<Tab, string> = { Home: "", Create: "Recipe", Saved: "Saved recipes", Profile: "Profile" };
 
   return <View style={s.root}>
-    <StatusBar barStyle="dark-content" />
+    <StatusBar barStyle="light-content" />
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <ScrollView ref={scrollRef} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-        <View style={s.titleRow}>
-          <Text style={s.largeTitle}>{titles[tab]}</Text>
-          {tab === "Create" && recipe && <View style={s.headerActions}>
-            <Pressable onPress={() => shareText(recipe.title, recipeAsText(recipe))} hitSlop={8} accessibilityLabel="Share"><Ionicons name="share-outline" size={23} color={C.brand} /></Pressable>
-            <Pressable onPress={toggleSave} hitSlop={8} accessibilityLabel={isSaved ? "Remove from saved" : "Save"}><Ionicons name={isSaved ? "bookmark" : "bookmark-outline"} size={22} color={C.brand} /></Pressable>
-          </View>}
-        </View>
+      <ScrollView ref={scrollRef} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
 
-        {api !== "connected" && api !== "checking" && <Pressable style={[s.notice, { marginBottom: 8 }]} onPress={() => setTab("Profile")}>
-          <Ionicons name="information-circle-outline" size={18} color={C.warnText} />
-          <Text style={s.noticeText}>{statusText}. Recipes need the server. Tap to check settings.</Text>
+        {tab === "Home"
+          ? <View style={s.homeHead}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.hello}>{firstName ? `${greeting}, ${firstName}` : greeting}</Text>
+                <Text style={s.homeTitle}>What are we cooking today?</Text>
+              </View>
+              <Pressable onPress={() => setTab("Profile")} style={s.headAvatar} accessibilityLabel="Profile">
+                <Text style={s.headAvatarText}>{(profileName.trim()[0] || "C").toUpperCase()}</Text>
+              </Pressable>
+            </View>
+          : <View style={s.titleRow}>
+              <Text style={s.pageTitle}>{titles[tab]}</Text>
+              {tab === "Create" && recipe && <View style={s.headerActions}>
+                <IconBtn icon="share-social-outline" label="Share" onPress={() => shareText(recipe.title, recipeAsText(recipe))} />
+                <IconBtn icon={isSaved ? "heart" : "heart-outline"} color={isSaved ? C.rose : C.text} label={isSaved ? "Remove from saved" : "Save"} onPress={toggleSave} />
+              </View>}
+            </View>}
+
+        {api !== "connected" && api !== "checking" && <Pressable style={s.notice} onPress={() => setTab("Profile")}>
+          <View style={s.noticeIcon}><Ionicons name="cloud-offline-outline" size={18} color={C.warnText} /></View>
+          <Text style={s.noticeText}>{statusText}. Recipes need the server. Tap to check.</Text>
+          <Ionicons name="chevron-forward" size={16} color={C.warnText} />
         </Pressable>}
 
         {tab === "Home" && <>
-          <Text style={s.lead}>Tell us what you have and we'll suggest something to make.</Text>
+          <View style={s.searchPill}>
+            <Ionicons name="search" size={20} color={C.sub} />
+            <TextInput style={s.searchInput} value={draft} onChangeText={setDraft} onSubmitEditing={() => addItems(draft)}
+              placeholder="Add ingredients you have…" placeholderTextColor={C.faint} returnKeyType="done" blurOnSubmit={false} />
+            <Pressable onPress={() => addItems(draft)} disabled={!draft.trim()} style={[s.addBtn, !draft.trim() && { opacity: 0.35 }]} accessibilityLabel="Add ingredient">
+              <Ionicons name="add" size={22} color="#fff" />
+            </Pressable>
+          </View>
 
-          <Section title="Ingredients" action={items.length ? "Clear" : undefined} onAction={() => setItems([])}>
-            <View style={s.inputWrap}>
-              <TextInput style={s.inputBare} value={draft} onChangeText={setDraft} onSubmitEditing={() => addItems(draft)}
-                placeholder="Add an ingredient" placeholderTextColor={C.faint} returnKeyType="done" blurOnSubmit={false} />
-              {!!draft.trim() && <Pressable onPress={() => addItems(draft)} hitSlop={8}><Text style={s.navLink}>Add</Text></Pressable>}
+          <SectionHead title="Your ingredients" count={items.length} action={items.length ? "Clear all" : undefined} onAction={() => setItems([])} />
+          {items.length > 0
+            ? <View style={s.chips}>
+                {items.map(x => <Pressable key={x} onPress={() => removeItem(x)} style={s.chipOn} accessibilityLabel={`Remove ${x}`}>
+                  <Text style={s.chipOnText}>{cap(x)}</Text><Ionicons name="close-circle" size={16} color={C.brand} />
+                </Pressable>)}
+              </View>
+            : <Text style={s.muted}>Nothing added yet. Type above or pick from the suggestions.</Text>}
+          {suggestions.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.hScroll} contentContainerStyle={s.hRow}>
+            {suggestions.map(x => <Pressable key={x} onPress={() => addItems(x)} style={s.chipAdd}>
+              <Ionicons name="add" size={15} color={C.sub} /><Text style={s.chipAddText}>{cap(x)}</Text>
+            </Pressable>)}
+          </ScrollView>}
+
+          <View style={s.scanCard}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.scanTitle}>Scan your fridge</Text>
+              <Text style={s.scanText}>Snap a photo and we'll list the ingredients for you.</Text>
+              <View style={s.scanBtns}>
+                <Pressable onPress={() => detectIngredients("camera")} disabled={detecting} style={s.scanBtn}>
+                  <Ionicons name="camera" size={16} color="#fff" /><Text style={s.scanBtnText}>{detecting ? "Reading…" : "Camera"}</Text>
+                </Pressable>
+                <Pressable onPress={() => detectIngredients("library")} disabled={detecting} style={[s.scanBtn, s.scanBtnGhost]}>
+                  <Ionicons name="images-outline" size={16} color="#fff" /><Text style={[s.scanBtnText, { color: "#fff" }]}>Gallery</Text>
+                </Pressable>
+              </View>
             </View>
-            {items.length > 0 && <View style={s.tokens}>
-              {items.map(x => <Pressable key={x} onPress={() => removeItem(x)} style={s.token} accessibilityLabel={`Remove ${x}`}>
-                <Text style={s.tokenText}>{cap(x)}</Text><Ionicons name="close" size={14} color={C.sub} />
-              </Pressable>)}
-            </View>}
-            {suggestions.length > 0 && <Text style={s.suggest}>
-              <Text style={{ color: C.sub }}>Suggestions: </Text>
-              {suggestions.map((x, i) => <Text key={x}><Text style={s.suggestLink} onPress={() => addItems(x)}>{x}</Text>{i < suggestions.length - 1 ? ", " : ""}</Text>)}
-            </Text>}
-          </Section>
+            <View style={s.scanArt}>{detecting ? <ActivityIndicator color="#fff" /> : <Ionicons name="scan" size={40} color="#fff" />}</View>
+          </View>
 
-          <Group>
-            <Row icon="camera-outline" label={detecting ? "Reading photo…" : "Take a photo"} onPress={() => detectIngredients("camera")} disabled={detecting} chevron />
-            <Row icon="image-outline" label="Choose from library" onPress={() => detectIngredients("library")} disabled={detecting} chevron last />
-          </Group>
-          <Text style={s.footnote}>We'll pick out the ingredients in the picture.</Text>
+          <SectionHead title="Cuisine" />
+          <ChipRow options={CUISINES} value={cuisine} onChange={setCuisine} />
+          <SectionHead title="Meal" />
+          <ChipRow options={MEALS} value={meal} onChange={setMeal} />
 
-          <Text style={s.groupHeader}>Preferences</Text>
-          <Group>
-            <Row label="Cuisine" value={cuisine} onPress={() => open("Cuisine", CUISINES, cuisine, setCuisine)} chevron />
-            <Row label="Meal" value={meal} onPress={() => open("Meal", MEALS, meal, setMeal)} chevron />
-            <Row label="Diet" value={diet} onPress={() => open("Diet", DIETS, diet, setDiet)} chevron />
-            <Row label="Difficulty" value={level} onPress={() => open("Difficulty", LEVELS, level, setLevel)} chevron />
-            <Row label="Time" value={timeLabel(maxTime)} onPress={() => open("Time", TIMES, maxTime, setMaxTime)} chevron />
-            <Row label="Servings" right={<Stepper value={servings} onChange={setServings} />} />
-            <View style={s.rowInput}>
+          <SectionHead title="More options" />
+          <Card>
+            <Row icon="leaf-outline" tint="green" label="Diet" value={diet} onPress={() => open("Diet", DIETS, diet, setDiet)} chevron />
+            <Row icon="speedometer-outline" tint="purple" label="Difficulty" value={level} onPress={() => open("Difficulty", LEVELS, level, setLevel)} chevron />
+            <Row icon="time-outline" tint="blue" label="Time" value={timeLabel(maxTime)} onPress={() => open("Time", TIMES, maxTime, setMaxTime)} chevron />
+            <Row icon="people-outline" tint="orange" label="Servings" right={<Stepper value={servings} onChange={setServings} />} />
+            <View style={[s.rowInput, s.rowLast]}>
+              <TintIcon icon="ban-outline" tint="rose" />
               <Text style={s.fieldLabel} numberOfLines={1}>Avoid</Text>
               <TextInput style={s.rowField} value={avoid} onChangeText={setAvoid} placeholder="e.g. peanuts" placeholderTextColor={C.faint} />
             </View>
-          </Group>
+          </Card>
 
-          <Button style={{ marginTop: 24 }} label={loading ? "Finding a recipe…" : "Find a recipe"} loading={loading} onPress={() => generate(false)} />
+          <Button style={{ marginTop: 24 }} icon="arrow-forward" label={loading ? "Finding a recipe…" : "Find a recipe"} loading={loading}
+            disabled={!items.length} onPress={() => generate(false)} />
 
           {history.length > 0 && <>
-            <Text style={s.groupHeader}>Recent</Text>
-            <Group>{history.slice(0, 5).map((r, i, a) => <RecipeRow key={r.id} r={r} last={i === a.length - 1} onPress={() => { setRecipe(r); setTab("Create"); }} />)}</Group>
+            <SectionHead title="Recently made" />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.hScroll} contentContainerStyle={[s.hRow, { gap: 14 }]}>
+              {history.slice(0, 8).map(r => <RecipeCard key={r.id} r={r} width={210} onPress={() => { setRecipe(r); setTab("Create"); }} />)}
+            </ScrollView>
           </>}
           <Credit />
         </>}
 
         {tab === "Create" && <>{loading && !recipe
-          ? <View style={s.loadingBox}><ActivityIndicator color={C.brand} /><Text style={s.loadingText}>Finding a recipe that uses your ingredients…</Text></View>
+          ? <View style={s.loadingBox}><ActivityIndicator size="large" color={C.brand} /><Text style={s.loadingText}>Finding a recipe that uses your ingredients…</Text></View>
           : recipe
             ? <RecipeView recipe={recipe} loading={loading} speaking={speaking} have={items}
                 onShop={() => addToShopping(recipe)} onAnother={() => generate(true)} onCook={() => { tap(); setCookStep(0); }}
                 onSpeak={() => speaking ? stopSpeaking() : speak(recipe.steps.map((x, i) => `Step ${i + 1}. ${x}`).join(" "))} />
-            : <Empty icon="restaurant-outline" title="No recipe yet" text="Add your ingredients on the Cook tab, then tap Find a recipe."
-                action="Go to Cook" onAction={() => setTab("Home")} />}
+            : <Empty icon="restaurant-outline" title="No recipe yet" text="Add a few ingredients on the Home tab, then tap Find a recipe."
+                action="Add ingredients" onAction={() => setTab("Home")} />}
         </>}
 
         {tab === "Saved" && <>
-          {saved.length > 0 && <View style={[s.inputWrap, s.searchWrap]}>
-            <Ionicons name="search" size={17} color={C.faint} />
-            <TextInput style={s.inputBare} value={search} onChangeText={setSearch} placeholder="Search" placeholderTextColor={C.faint} />
+          {saved.length > 0 && <View style={[s.searchPill, { marginTop: 4 }]}>
+            <Ionicons name="search" size={20} color={C.sub} />
+            <TextInput style={s.searchInput} value={search} onChangeText={setSearch} placeholder="Search saved recipes" placeholderTextColor={C.faint} />
           </View>}
           {saved.length === 0
-            ? <Empty icon="bookmark-outline" title="No saved recipes" text="Tap the bookmark on a recipe to keep it here. Saved recipes work offline." />
-            : filteredSaved.length === 0 ? <Text style={s.footnote}>No results for "{search}".</Text>
-            : <Group>{filteredSaved.map((r, i, a) => <RecipeRow key={r.id} r={r} last={i === a.length - 1}
-                onPress={() => { setRecipe(r); setTab("Create"); }} onLongPress={() => deleteSaved(r)} />)}</Group>}
+            ? <Empty icon="heart-outline" title="No saved recipes" text="Tap the heart on a recipe to keep it here. Saved recipes work offline." />
+            : filteredSaved.length === 0 ? <Text style={s.muted}>No results for "{search}".</Text>
+            : <View style={s.grid}>{filteredSaved.map(r => <RecipeCard key={r.id} r={r} onPress={() => { setRecipe(r); setTab("Create"); }} onLongPress={() => deleteSaved(r)} />)}</View>}
           {saved.length > 0 && <Text style={s.footnote}>Touch and hold a recipe to remove it.</Text>}
         </>}
 
         {tab === "Profile" && <>
-          <Group>
+          <Card style={{ padding: 20 }}>
             <View style={s.profileRow}>
               <View style={s.avatar}><Text style={s.avatarText}>{(profileName.trim()[0] || "C").toUpperCase()}</Text></View>
               <View style={{ flex: 1 }}>
                 <TextInput style={s.profileName} value={profileName} onChangeText={setProfileName} placeholder="Your name" placeholderTextColor={C.faint} />
-                <Text style={s.rowSub}>{saved.length} saved · {history.length} generated</Text>
+                <Text style={s.muted}>Tap your name to change it</Text>
               </View>
             </View>
-          </Group>
+            <View style={s.statsRow}>
+              {([[saved.length, "Saved"], [history.length, "Cooked"], [shopping.filter(x => !x.done).length, "To buy"]] as [number, string][]).map(([v, k], i) =>
+                <View key={k} style={[s.stat, i > 0 && s.statDivider]}><Text style={s.statValue}>{v}</Text><Text style={s.statLabel}>{k}</Text></View>)}
+            </View>
+          </Card>
 
-          <Text style={s.groupHeader}>Shopping list</Text>
-          <Group>
+          <SectionHead title="Shopping list" count={shopping.length || undefined}
+            action={shopping.length ? "Share" : undefined} onAction={() => shareText("Shopping list", shopping.filter(x => !x.done).map(x => `• ${x.text}`).join("\n"))} />
+          <Card>
             {shopping.length === 0
-              ? <View style={s.rowPad}><Text style={s.rowSub}>Empty. Open a recipe and tap Add to shopping list.</Text></View>
+              ? <View style={s.rowPad}><Text style={s.muted}>Empty. Open a recipe and tap the cart button to add its ingredients.</Text></View>
               : shopping.map((item, i) => <Pressable key={`${item.text}-${i}`} style={[s.row, i === shopping.length - 1 && s.rowLast]}
                   onPress={() => persistShopping(shopping.map((x, j) => j === i ? { ...x, done: !x.done } : x))}>
-                  <Ionicons name={item.done ? "checkmark-circle" : "ellipse-outline"} size={22} color={item.done ? C.brand : C.faint} />
+                  <Check on={item.done} />
                   <Text style={[s.rowLabel, { flex: 1 }, item.done && s.done]}>{item.text}</Text>
                 </Pressable>)}
-          </Group>
+          </Card>
           {shopping.length > 0 && <View style={s.inlineActions}>
-            <Pressable onPress={() => shareText("Shopping list", shopping.filter(x => !x.done).map(x => `• ${x.text}`).join("\n"))}><Text style={s.navLink}>Share</Text></Pressable>
-            <Pressable onPress={() => persistShopping(shopping.filter(x => !x.done))}><Text style={s.navLink}>Remove checked</Text></Pressable>
-            <Pressable onPress={() => notify("Clear shopping list?", "", [{ text: "Cancel", style: "cancel" }, { text: "Clear", style: "destructive", onPress: () => persistShopping([]) }])}>
-              <Text style={[s.navLink, { color: C.sub }]}>Clear</Text></Pressable>
+            <Pill label="Remove checked" icon="checkmark-done" onPress={() => persistShopping(shopping.filter(x => !x.done))} />
+            <Pill label="Clear" icon="trash-outline" onPress={() => notify("Clear shopping list?", "", [{ text: "Cancel", style: "cancel" }, { text: "Clear", style: "destructive", onPress: () => persistShopping([]) }])} />
           </View>}
 
-          <Text style={s.groupHeader}>Defaults</Text>
-          <Group>
-            <Row label="Diet" value={diet} onPress={() => open("Default diet", DIETS, diet, setDiet)} chevron />
-            <Row label="Cuisine" value={cuisine} onPress={() => open("Default cuisine", CUISINES, cuisine, setCuisine)} chevron />
-            <Row label="Servings" right={<Stepper value={servings} onChange={setServings} />} />
+          <SectionHead title="Cooking preferences" />
+          <Card>
+            <Row icon="leaf-outline" tint="green" label="Diet" value={diet} onPress={() => open("Default diet", DIETS, diet, setDiet)} chevron />
+            <Row icon="globe-outline" tint="blue" label="Cuisine" value={cuisine} onPress={() => open("Default cuisine", CUISINES, cuisine, setCuisine)} chevron />
+            <Row icon="people-outline" tint="orange" label="Servings" right={<Stepper value={servings} onChange={setServings} />} />
             <View style={[s.rowInput, s.rowLast]}>
+              <TintIcon icon="ban-outline" tint="rose" />
               <Text style={s.fieldLabel} numberOfLines={1}>Avoid</Text>
               <TextInput style={s.rowField} value={avoid} onChangeText={setAvoid} placeholder="e.g. peanuts" placeholderTextColor={C.faint} />
             </View>
-          </Group>
-          <Button style={{ marginTop: 12 }} kind="secondary" label="Save preferences" onPress={saveProfile} />
+          </Card>
+          <Button style={{ marginTop: 14 }} kind="secondary" label="Save preferences" onPress={saveProfile} />
 
-          <Text style={s.groupHeader}>Server</Text>
-          <Group>
-            <Row label="Status" right={<View style={s.statusRow}><View style={[s.dot, { backgroundColor: statusColor }]} /><Text style={{ fontSize: 16, color: C.sub }} numberOfLines={1}>{statusText}</Text></View>} />
+          <SectionHead title="Server" />
+          <Card>
+            <Row icon="pulse-outline" tint="green" label="Status" right={<View style={s.statusPill}><View style={[s.dot, { backgroundColor: statusColor }]} /><Text style={s.statusText} numberOfLines={1}>{statusText}</Text></View>} />
             <View style={s.rowInput}>
+              <TintIcon icon="link-outline" tint="blue" />
               <Text style={s.fieldLabel} numberOfLines={1}>Address</Text>
               <TextInput style={s.rowField} value={serverDraft} onChangeText={setServerDraft} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholderTextColor={C.faint} />
             </View>
             <View style={[s.rowInput, s.rowLast]}>
+              <TintIcon icon="key-outline" tint="purple" />
               <Text style={s.fieldLabel} numberOfLines={1}>App token</Text>
               <TextInput style={s.rowField} value={appToken} onChangeText={setAppToken} autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Optional" placeholderTextColor={C.faint} />
             </View>
-          </Group>
+          </Card>
           <View style={s.inlineActions}>
-            <Pressable onPress={saveServer}><Text style={s.navLink}>Save and test</Text></Pressable>
-            <Pressable onPress={() => setServerDraft(DEFAULT_API_URL)}><Text style={[s.navLink, { color: C.sub }]}>Reset to default</Text></Pressable>
+            <Pill label="Save and test" icon="refresh" strong onPress={saveServer} />
+            <Pill label="Reset" icon="arrow-undo-outline" onPress={() => setServerDraft(DEFAULT_API_URL)} />
           </View>
-          <Text style={s.footnote}>The hosted server can take up to a minute to start after a quiet period.</Text>
+          <Text style={s.footnote}>The hosted server can take up to a minute to wake up after a quiet period.</Text>
 
-          <Text style={s.groupHeader}>About</Text>
-          <Group>
-            <Row label="Version" value={VERSION} />
-            <Row label="Developed by" value="Devqora and team" last />
-          </Group>
+          <SectionHead title="About" />
+          <Card>
+            <Row icon="information-circle-outline" tint="blue" label="Version" value={VERSION} />
+            <Row icon="business-outline" tint="purple" label="Developed by" value="Devqora and team" last />
+          </Card>
           <Text style={s.footnote}>Nutrition values are estimates. Always check ingredients and allergens.</Text>
         </>}
       </ScrollView>
     </KeyboardAvoidingView>
 
-    {/* standard tab bar */}
-    <View style={s.tabBar}>
-      {([["Home", "Cook", "restaurant"], ["Create", "Recipe", "document-text"], ["Saved", "Saved", "bookmark"], ["Profile", "Profile", "person-circle"]] as [Tab, string, string][]).map(([t, label, ic]) => {
-        const active = tab === t;
-        return <Pressable key={t} onPress={() => { setTab(t); tap(); }} style={s.tabItem} accessibilityRole="tab" accessibilityState={{ selected: active }}>
-          <View>
-            <Ionicons name={(active ? ic : `${ic}-outline`) as IconName} size={24} color={active ? C.brand : C.faint} />
-            {t === "Saved" && saved.length > 0 && !active && <View style={s.tabDot} />}
-          </View>
-          <Text style={[s.tabLabel, active && { color: C.brand }]}>{label}</Text>
-        </Pressable>;
-      })}
+    {/* floating tab bar */}
+    <View style={s.tabWrap} pointerEvents="box-none">
+      <View style={s.tabBar}>
+        {([["Home", "Home", "home"], ["Create", "Recipe", "restaurant"], ["Saved", "Saved", "heart"], ["Profile", "Profile", "person"]] as [Tab, string, string][]).map(([t, label, ic]) => {
+          const active = tab === t;
+          return <Pressable key={t} onPress={() => { setTab(t); tap(); }} style={[s.tabItem, active && s.tabItemActive]} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={label}>
+            <View>
+              <Ionicons name={(active ? ic : `${ic}-outline`) as IconName} size={22} color={active ? C.brand : C.sub} />
+              {t === "Saved" && saved.length > 0 && !active && <View style={s.tabDot} />}
+            </View>
+            {active && <Text style={s.tabLabel}>{label}</Text>}
+          </Pressable>;
+        })}
+      </View>
     </View>
 
     {/* option picker sheet */}
@@ -525,14 +575,16 @@ export default function App() {
         <View style={s.grabber} />
         <View style={s.sheetHead}>
           <Text style={s.sheetTitle}>{picker.title}</Text>
-          <Pressable onPress={() => setPicker(null)} hitSlop={10}><Text style={s.navLink}>Done</Text></Pressable>
+          <IconBtn icon="close" label="Close" onPress={() => setPicker(null)} />
         </View>
-        <ScrollView style={{ maxHeight: 420 }}>
-          {picker.options.map((o, i) => <Pressable key={o} style={[s.row, i === picker.options.length - 1 && s.rowLast]}
-            onPress={() => { picker.onPick(o); tap(); setPicker(null); }}>
-            <Text style={[s.rowLabel, { flex: 1 }]}>{picker.title === "Time" ? timeLabel(o) : o}</Text>
-            {picker.value === o && <Ionicons name="checkmark" size={20} color={C.brand} />}
-          </Pressable>)}
+        <ScrollView style={{ maxHeight: 440 }} contentContainerStyle={{ gap: 8, paddingBottom: 8 }}>
+          {picker.options.map(o => {
+            const on = picker.value === o;
+            return <Pressable key={o} style={[s.option, on && s.optionOn]} onPress={() => { picker.onPick(o); tap(); setPicker(null); }}>
+              <Text style={[s.optionText, on && { color: C.brand }]}>{picker.title === "Time" ? timeLabel(o) : o}</Text>
+              {on && <Ionicons name="checkmark-circle" size={22} color={C.brand} />}
+            </Pressable>;
+          })}
         </ScrollView>
       </View>}
     </Modal>
@@ -540,63 +592,110 @@ export default function App() {
 }
 
 /* ---------- building blocks ---------- */
-function Group({ children }: { children: React.ReactNode }) { return <View style={s.group}>{children}</View>; }
-function Section({ title, action, onAction, children }: { title: string; action?: string; onAction?: () => void; children: React.ReactNode }) {
-  return <View style={{ marginTop: 20 }}>
-    <View style={s.sectionHead}>
-      <Text style={s.groupHeaderInline}>{title}</Text>
-      {action && <Pressable onPress={onAction} hitSlop={8}><Text style={s.navLinkSmall}>{action}</Text></Pressable>}
-    </View>
-    {children}
+const TINTS = {
+  green: ["rgba(16,144,96,0.16)", "#109060"], orange: ["rgba(234,106,31,0.16)", "#EA6A1F"], blue: ["rgba(59,111,224,0.16)", "#3B6FE0"],
+  purple: ["rgba(124,92,224,0.16)", "#7C5CE0"], rose: ["rgba(226,71,95,0.16)", "#E2475F"], yellow: ["rgba(201,138,4,0.16)", "#C98A04"],
+} as const;
+type Tint = keyof typeof TINTS;
+const TINT_ORDER: Tint[] = ["orange", "green", "blue", "purple", "rose", "yellow"];
+function recipeLook(r: Recipe): { tint: Tint; icon: IconName } {
+  const key = `${r.cuisine}${r.title}`;
+  let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const t = `${r.mealType} ${r.title} ${r.cuisine}`.toLowerCase();
+  const icon: IconName = /dessert|cake|sweet|kheer|halwa|ice/.test(t) ? "ice-cream-outline"
+    : /breakfast|coffee|tea|pancake|toast/.test(t) ? "cafe-outline"
+    : /pizza|italian|pasta/.test(t) ? "pizza-outline"
+    : /fish|prawn|seafood/.test(t) ? "fish-outline"
+    : /egg|omelette/.test(t) ? "egg-outline"
+    : /snack|burger|sandwich/.test(t) ? "fast-food-outline"
+    : /salad|veg|spinach/.test(t) ? "leaf-outline"
+    : "restaurant-outline";
+  return { tint: TINT_ORDER[h % TINT_ORDER.length], icon };
+}
+
+function Card({ children, style }: { children: React.ReactNode; style?: object }) { return <View style={[s.card, style]}>{children}</View>; }
+function SectionHead({ title, count, action, onAction }: { title: string; count?: number; action?: string; onAction?: () => void }) {
+  return <View style={s.sectionHead}>
+    <Text style={s.sectionTitle}>{title}{count ? <Text style={s.sectionCount}>  {count}</Text> : null}</Text>
+    {action && <Pressable onPress={onAction} hitSlop={8}><Text style={s.link}>{action}</Text></Pressable>}
   </View>;
 }
-function Row({ icon, label, value, right, onPress, chevron, last, disabled }: {
-  icon?: IconName; label: string; value?: string; right?: React.ReactNode; onPress?: () => void; chevron?: boolean; last?: boolean; disabled?: boolean;
+function TintIcon({ icon, tint }: { icon: IconName; tint: Tint }) {
+  return <View style={[s.tintIcon, { backgroundColor: TINTS[tint][0] }]}><Ionicons name={icon} size={18} color={TINTS[tint][1]} /></View>;
+}
+function IconBtn({ icon, label, onPress, color = C.text }: { icon: IconName; label: string; onPress: () => void; color?: string }) {
+  return <Pressable onPress={onPress} style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.7 }]} accessibilityLabel={label} hitSlop={6}>
+    <Ionicons name={icon} size={20} color={color} />
+  </Pressable>;
+}
+function Pill({ label, icon, onPress, strong }: { label: string; icon: IconName; onPress: () => void; strong?: boolean }) {
+  return <Pressable onPress={onPress} style={({ pressed }) => [s.pill, strong && s.pillStrong, pressed && { opacity: 0.75 }]}>
+    <Ionicons name={icon} size={16} color={strong ? C.brand : C.text} /><Text style={[s.pillText, strong && { color: C.brand }]}>{label}</Text>
+  </Pressable>;
+}
+function ChipRow({ options, value, onChange }: { options: string[]; value: string; onChange: (v: string) => void }) {
+  return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.hScroll} contentContainerStyle={s.hRow}>
+    {options.map(o => {
+      const on = o === value;
+      return <Pressable key={o} onPress={() => { onChange(o); tap(); }} style={[s.chip, on && s.chipSelected]} accessibilityState={{ selected: on }}>
+        <Text style={[s.chipText, on && s.chipSelectedText]}>{o}</Text>
+      </Pressable>;
+    })}
+  </ScrollView>;
+}
+function Check({ on }: { on: boolean }) {
+  return <View style={[s.check, on && s.checkOn]}>{on && <Ionicons name="checkmark" size={15} color="#fff" />}</View>;
+}
+function Row({ icon, tint = "green", label, value, right, onPress, chevron, last, disabled }: {
+  icon?: IconName; tint?: Tint; label: string; value?: string; right?: React.ReactNode; onPress?: () => void; chevron?: boolean; last?: boolean; disabled?: boolean;
 }) {
   return <Pressable onPress={onPress} disabled={!onPress || disabled} style={({ pressed }) => [s.row, last && s.rowLast, pressed && onPress && { backgroundColor: C.fill }]}>
-    {icon && <Ionicons name={icon} size={21} color={C.brand} />}
+    {icon && <TintIcon icon={icon} tint={tint} />}
     <Text style={[s.rowLabel, { flex: 1 }, disabled && { color: C.faint }]}>{label}</Text>
     {value !== undefined && <Text style={s.rowValue} numberOfLines={1}>{value}</Text>}
     {right}
     {chevron && <Ionicons name="chevron-forward" size={17} color={C.faint} />}
   </Pressable>;
 }
-function Button({ label, onPress, loading, disabled, kind = "primary", style }: {
-  label: string; onPress: () => void; loading?: boolean; disabled?: boolean; kind?: "primary" | "secondary"; style?: object;
+function Button({ label, onPress, loading, disabled, kind = "primary", style, icon }: {
+  label: string; onPress: () => void; loading?: boolean; disabled?: boolean; kind?: "primary" | "secondary"; style?: object; icon?: IconName;
 }) {
   const primary = kind === "primary";
   return <Pressable onPress={onPress} disabled={loading || disabled}
-    style={({ pressed }) => [s.btn, primary ? s.btnPrimary : s.btnSecondary, (pressed || loading) && { opacity: 0.75 }, disabled && { opacity: 0.4 }, style]}>
-    {loading && <ActivityIndicator color={primary ? "#fff" : C.brand} style={{ marginRight: 8 }} />}
+    style={({ pressed }) => [s.btn, primary ? s.btnPrimary : s.btnSecondary, (pressed || loading) && { opacity: 0.85, transform: [{ scale: 0.99 }] }, disabled && { opacity: 0.45 }, style]}>
+    {loading && <ActivityIndicator color={primary ? "#fff" : C.brand} style={{ marginRight: 10 }} />}
     <Text style={[s.btnText, !primary && { color: C.brand }]}>{label}</Text>
+    {icon && !loading && <View style={[s.btnIcon, !primary && { backgroundColor: C.card }]}><Ionicons name={icon} size={18} color={primary ? C.brand : C.brand} /></View>}
   </Pressable>;
 }
 function Stepper({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   return <View style={s.stepper}>
     <Pressable style={s.stepBtn} onPress={() => { onChange(Math.max(1, value - 1)); tap(); }} accessibilityLabel="Fewer servings" hitSlop={6}>
       <Ionicons name="remove" size={18} color={value <= 1 ? C.faint : C.text} /></Pressable>
-    <View style={s.stepDivider} />
     <Text style={s.stepValue}>{value}</Text>
-    <View style={s.stepDivider} />
     <Pressable style={s.stepBtn} onPress={() => { onChange(Math.min(12, value + 1)); tap(); }} accessibilityLabel="More servings" hitSlop={6}>
       <Ionicons name="add" size={18} color={value >= 12 ? C.faint : C.text} /></Pressable>
   </View>;
 }
-function RecipeRow({ r, onPress, onLongPress, last }: { r: Recipe; onPress: () => void; onLongPress?: () => void; last?: boolean }) {
-  return <Pressable onPress={onPress} onLongPress={onLongPress} style={({ pressed }) => [s.row, last && s.rowLast, pressed && { backgroundColor: C.fill }]}>
-    <View style={{ flex: 1 }}>
-      <Text style={s.rowTitle} numberOfLines={1}>{r.title}</Text>
-      <Text style={s.rowSub}>{[r.cuisine !== "Any" ? r.cuisine : "", `${totalMinutes(r)} min`, `${r.nutrition.calories} kcal`].filter(Boolean).join(" · ")}</Text>
+function RecipeCard({ r, onPress, onLongPress, width }: { r: Recipe; onPress: () => void; onLongPress?: () => void; width?: number }) {
+  const look = recipeLook(r);
+  return <Pressable onPress={onPress} onLongPress={onLongPress} style={({ pressed }) => [s.rCard, width ? { width } : s.rCardGrid, pressed && { opacity: 0.85 }]}>
+    <View style={[s.rArt, { backgroundColor: TINTS[look.tint][0] }]}>
+      <Ionicons name={look.icon} size={40} color={TINTS[look.tint][1]} />
+      <View style={s.rBadge}><Ionicons name="time-outline" size={12} color={C.text} /><Text style={s.rBadgeText}>{totalMinutes(r)} min</Text></View>
     </View>
-    <Ionicons name="chevron-forward" size={17} color={C.faint} />
+    <View style={{ padding: 12 }}>
+      <Text style={s.rTitle} numberOfLines={2}>{r.title}</Text>
+      <Text style={s.rMeta} numberOfLines={1}>{[r.cuisine !== "Any" ? r.cuisine : "", `${r.nutrition.calories} kcal`].filter(Boolean).join(" · ")}</Text>
+    </View>
   </Pressable>;
 }
 function Empty({ icon, title, text, action, onAction }: { icon: IconName; title: string; text: string; action?: string; onAction?: () => void }) {
   return <View style={s.empty}>
-    <Ionicons name={icon} size={44} color={C.faint} />
+    <View style={s.emptyArt}><Ionicons name={icon} size={38} color={C.brand} /></View>
     <Text style={s.emptyTitle}>{title}</Text>
     <Text style={s.emptyText}>{text}</Text>
-    {action && onAction && <Pressable onPress={onAction} style={{ marginTop: 14 }}><Text style={s.navLink}>{action}</Text></Pressable>}
+    {action && onAction && <Button style={{ marginTop: 20, alignSelf: "stretch" }} label={action} icon="arrow-forward" onPress={onAction} />}
   </View>;
 }
 function Credit() {
@@ -613,27 +712,37 @@ function RecipeView(p: {
   useEffect(() => { setSection("Ingredients"); setTicked([]); }, [recipe.id]);
   const n = recipe.nutrition;
   const haveSet = new Set(p.have);
-  const facts: [string, string][] = [
-    ["Time", `${totalMinutes(recipe)} min`], ["Serves", String(recipe.servings)], ["Level", recipe.difficulty], ["Calories", String(n.calories)],
+  const look = recipeLook(recipe);
+  const facts: [IconName, Tint, string, string][] = [
+    ["time-outline", "blue", `${totalMinutes(recipe)} min`, "Time"], ["people-outline", "orange", String(recipe.servings), "Serves"],
+    ["speedometer-outline", "purple", recipe.difficulty, "Level"], ["flame-outline", "rose", String(n.calories), "kcal"],
+  ];
+  const macros: [string, string, Tint][] = [
+    ["Calories", `${n.calories}`, "orange"], ["Protein", `${n.proteinGrams} g`, "blue"], ["Carbs", `${n.carbsGrams} g`, "yellow"], ["Fat", `${n.fatGrams} g`, "rose"],
   ];
 
   return <View>
-    <Text style={s.eyebrow}>{[recipe.cuisine !== "Any" ? recipe.cuisine : "", recipe.mealType].filter(Boolean).join(" · ")}</Text>
+    <View style={[s.hero, { backgroundColor: TINTS[look.tint][0] }]}>
+      <Ionicons name={look.icon} size={92} color={TINTS[look.tint][1]} />
+      {!!(recipe.cuisine !== "Any" || recipe.mealType) && <View style={s.heroTag}>
+        <Text style={s.heroTagText}>{[recipe.cuisine !== "Any" ? recipe.cuisine : "", recipe.mealType].filter(Boolean).join(" · ")}</Text>
+      </View>}
+    </View>
     <Text style={s.recipeTitle}>{recipe.title}</Text>
     {!!recipe.description && <Text style={s.lead}>{recipe.description}</Text>}
 
     <View style={s.facts}>
-      {facts.map(([k, v], i) => <View key={k} style={[s.fact, i > 0 && s.factDivider]}>
-        <Text style={s.factValue}>{v}</Text><Text style={s.factLabel}>{k}</Text>
+      {facts.map(([ic, t, v, k]) => <View key={k} style={s.fact}>
+        <TintIcon icon={ic} tint={t} />
+        <Text style={s.factValue} numberOfLines={1}>{v}</Text><Text style={s.factLabel}>{k}</Text>
       </View>)}
     </View>
 
-    <Button style={{ marginTop: 20 }} label="Start cooking" onPress={p.onCook} />
-    <View style={s.inlineActions}>
-      <Pressable onPress={p.onShop} style={s.inlineBtn}><Ionicons name="cart-outline" size={18} color={C.brand} /><Text style={s.navLink}>Add to shopping list</Text></Pressable>
-      <Pressable onPress={p.onAnother} disabled={p.loading} style={s.inlineBtn}>
-        {p.loading ? <ActivityIndicator size="small" color={C.brand} /> : <Ionicons name="refresh" size={17} color={C.brand} />}
-        <Text style={s.navLink}>{p.loading ? "Finding…" : "Something else"}</Text>
+    <View style={s.actionRow}>
+      <Button style={{ flex: 1 }} icon="play" label="Start cooking" onPress={p.onCook} />
+      <Pressable onPress={p.onShop} style={s.roundBtn} accessibilityLabel="Add to shopping list"><Ionicons name="cart-outline" size={22} color={C.text} /></Pressable>
+      <Pressable onPress={p.onAnother} disabled={p.loading} style={s.roundBtn} accessibilityLabel="Something else">
+        {p.loading ? <ActivityIndicator color={C.brand} /> : <Ionicons name="shuffle" size={22} color={C.text} />}
       </Pressable>
     </View>
 
@@ -644,157 +753,229 @@ function RecipeView(p: {
     </View>
 
     {section === "Ingredients" && <>
-      <Group>{recipe.ingredients.map((x, i) => {
+      <Card>{recipe.ingredients.map((x, i) => {
         const done = ticked.includes(i);
         const owned = haveSet.has(x.name.trim().toLowerCase());
         return <Pressable key={i} style={[s.row, i === recipe.ingredients.length - 1 && s.rowLast]} onPress={() => setTicked(done ? ticked.filter(t => t !== i) : [...ticked, i])}>
-          <Ionicons name={done ? "checkmark-circle" : "ellipse-outline"} size={22} color={done ? C.brand : C.faint} />
-          <View style={{ flex: 1 }}>
-            <Text style={[s.rowLabel, done && s.done]}><Text style={s.qty}>{x.quantity} </Text>{x.name}</Text>
-          </View>
-          {owned && <Text style={s.haveText}>In your list</Text>}
+          <Check on={done} />
+          <Text style={[s.rowLabel, { flex: 1 }, done && s.done]}>{cap(x.name)}</Text>
+          {owned && <View style={s.havePill}><Text style={s.haveText}>You have</Text></View>}
+          <Text style={s.qty}>{x.quantity}</Text>
         </Pressable>;
-      })}</Group>
+      })}</Card>
       <Text style={s.footnote}>Tick items off as you gather them.</Text>
     </>}
 
     {section === "Method" && <>
-      <View style={s.sectionHead}>
-        <Text style={s.groupHeaderInline}>{recipe.steps.length} steps</Text>
-        <Pressable onPress={p.onSpeak} hitSlop={8} style={s.inlineBtn}>
-          <Ionicons name={p.speaking ? "stop-circle-outline" : "volume-medium-outline"} size={18} color={C.brand} />
-          <Text style={s.navLinkSmall}>{p.speaking ? "Stop" : "Read aloud"}</Text>
-        </Pressable>
+      <View style={s.sectionHeadTight}>
+        <Text style={s.muted}>{recipe.steps.length} steps · {totalMinutes(recipe)} min</Text>
+        <Pill label={p.speaking ? "Stop" : "Read aloud"} icon={p.speaking ? "stop" : "volume-high-outline"} strong onPress={p.onSpeak} />
       </View>
-      <Group>{recipe.steps.map((x, i) => <View key={i} style={[s.stepRow, i === recipe.steps.length - 1 && s.rowLast]}>
-        <Text style={s.stepLabel}>Step {i + 1}</Text>
+      {recipe.steps.map((x, i) => <View key={i} style={s.stepCard}>
+        <View style={s.stepNum}><Text style={s.stepNumText}>{i + 1}</Text></View>
         <Text style={s.stepText}>{x}</Text>
-      </View>)}</Group>
+      </View>)}
     </>}
 
     {section === "Nutrition" && <>
-      <Group>
-        <Row label="Calories" value={`${n.calories} kcal`} />
-        <Row label="Protein" value={`${n.proteinGrams} g`} />
-        <Row label="Carbohydrates" value={`${n.carbsGrams} g`} />
-        <Row label="Fat" value={`${n.fatGrams} g`} last />
-      </Group>
+      <View style={s.macroGrid}>
+        {macros.map(([k, v, t]) => <View key={k} style={[s.macro, { backgroundColor: TINTS[t][0] }]}>
+          <Text style={[s.macroValue, { color: TINTS[t][1] }]}>{v}</Text>
+          <Text style={s.macroLabel}>{k}</Text>
+        </View>)}
+      </View>
       <Text style={s.footnote}>Per serving. Estimated by AI, not lab-measured.</Text>
     </>}
 
     {recipe.tips.length > 0 && <>
-      <Text style={s.groupHeader}>Tips</Text>
-      <Group>{recipe.tips.map((t, i) => <View key={i} style={[s.stepRow, i === recipe.tips.length - 1 && s.rowLast]}><Text style={s.stepText}>{t}</Text></View>)}</Group>
+      <SectionHead title="Chef's tips" />
+      <Card>{recipe.tips.map((t, i) => <View key={i} style={[s.row, i === recipe.tips.length - 1 && s.rowLast, { alignItems: "flex-start" }]}>
+        <TintIcon icon="bulb-outline" tint="yellow" /><Text style={[s.stepText, { flex: 1 }]}>{t}</Text>
+      </View>)}</Card>
     </>}
-    {!!recipe.allergenNotes && <View style={[s.notice, { marginTop: 20 }]}>
-      <Ionicons name="alert-circle-outline" size={18} color={C.warnText} />
+    {!!recipe.allergenNotes && <View style={[s.notice, { marginTop: 16 }]}>
+      <View style={s.noticeIcon}><Ionicons name="alert-circle-outline" size={18} color={C.warnText} /></View>
       <Text style={s.noticeText}>{recipe.allergenNotes}</Text>
     </View>}
   </View>;
 }
 
-const hair = StyleSheet.hairlineWidth;
-const s = StyleSheet.create({
+/** Maps fontWeight to the matching Plus Jakarta Sans file (custom fonts ignore fontWeight on Android). */
+const FONT: Record<string, string> = { "400": "PlusJakartaSans_400Regular", "500": "PlusJakartaSans_500Medium", "600": "PlusJakartaSans_600SemiBold", "700": "PlusJakartaSans_700Bold", "800": "PlusJakartaSans_800ExtraBold" };
+function withFont<T extends Record<string, any>>(styles: T): T {
+  for (const k of Object.keys(styles)) {
+    const st = styles[k];
+    if (st && typeof st === "object" && "fontSize" in st) { st.fontFamily = FONT[String(st.fontWeight || "400")]; delete st.fontWeight; }
+  }
+  return styles;
+}
+
+const shadow = { shadowColor: "#0F172A", shadowOpacity: 0.07, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 3 };
+const shadowSm = { shadowColor: "#0F172A", shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 };
+const s = StyleSheet.create(withFont({
   root: { flex: 1, backgroundColor: C.bg },
-  content: { paddingHorizontal: SP, paddingTop: Platform.OS === "android" ? 48 : 64, paddingBottom: 40 },
-  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 },
-  largeTitle: { fontSize: 34, fontWeight: "700", color: C.text, letterSpacing: -0.5 },
-  headerActions: { flexDirection: "row", gap: 20, alignItems: "center" },
-  lead: { fontSize: 16, lineHeight: 23, color: C.sub, marginTop: 6 },
-  eyebrow: { fontSize: 13, fontWeight: "600", color: C.brand, marginTop: 4 },
-  recipeTitle: { fontSize: 26, lineHeight: 31, fontWeight: "700", color: C.text, marginTop: 4, letterSpacing: -0.3 },
+  content: { paddingHorizontal: 20, paddingTop: Platform.OS === "android" ? 52 : 64, paddingBottom: 130 },
 
-  notice: { flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: C.warnBg, borderRadius: 10, padding: 12, marginTop: 12 },
-  noticeText: { color: C.warnText, fontSize: 14, lineHeight: 19, flex: 1 },
+  homeHead: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 20 },
+  hello: { fontSize: 15, color: C.sub, fontWeight: "500" },
+  homeTitle: { fontSize: 28, lineHeight: 35, fontWeight: "800", color: C.text, letterSpacing: -0.6, marginTop: 4 },
+  headAvatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.brand, alignItems: "center", justifyContent: "center", alignSelf: "flex-start" },
+  headAvatarText: { color: "#fff", fontSize: 18, fontWeight: "700" },
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16, minHeight: 44 },
+  pageTitle: { fontSize: 28, fontWeight: "800", color: C.text, letterSpacing: -0.6 },
+  headerActions: { flexDirection: "row", gap: 10, alignItems: "center" },
+  iconBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: C.card, alignItems: "center", justifyContent: "center", ...shadowSm },
 
-  group: { backgroundColor: C.card, borderRadius: 12, overflow: "hidden", borderWidth: hair, borderColor: C.line },
-  groupHeader: { fontSize: 13, fontWeight: "600", color: C.sub, marginTop: 28, marginBottom: 8, marginLeft: 4 },
-  groupHeaderInline: { fontSize: 13, fontWeight: "600", color: C.sub },
-  sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8, marginHorizontal: 4, marginTop: 4 },
-  footnote: { fontSize: 13, lineHeight: 18, color: C.sub, marginTop: 8, marginHorizontal: 4 },
+  lead: { fontSize: 15.5, lineHeight: 23, color: C.sub, marginTop: 6 },
+  muted: { fontSize: 14, lineHeight: 20, color: C.sub },
+  link: { fontSize: 14, color: C.brand, fontWeight: "700" },
+  credit: { textAlign: "center", fontSize: 13, color: C.faint, marginTop: 32, fontWeight: "500" },
+  footnote: { fontSize: 13, lineHeight: 18, color: C.sub, marginTop: 10, marginHorizontal: 4 },
 
-  row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 50, paddingHorizontal: SP, paddingVertical: 11, borderBottomWidth: hair, borderBottomColor: C.line },
+  notice: { flexDirection: "row", gap: 10, alignItems: "center", backgroundColor: C.warnBg, borderRadius: 18, padding: 12, marginBottom: 16 },
+  noticeIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: "#3D3214", alignItems: "center", justifyContent: "center" },
+  noticeText: { color: C.warnText, fontSize: 14, lineHeight: 19, flex: 1, fontWeight: "500" },
+
+  searchPill: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.card, borderRadius: 20, paddingLeft: 16, paddingRight: 7, height: 58, ...shadow },
+  searchInput: { flex: 1, fontSize: 15.5, color: C.text, paddingVertical: 12 },
+  addBtn: { width: 44, height: 44, borderRadius: 15, backgroundColor: C.brand, alignItems: "center", justifyContent: "center" },
+
+  sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 26, marginBottom: 12 },
+  sectionHeadTight: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
+  sectionTitle: { fontSize: 17, fontWeight: "700", color: C.text, letterSpacing: -0.2 },
+  sectionCount: { fontSize: 15, fontWeight: "600", color: C.faint },
+
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chipOn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.brandSoft, borderRadius: 999, paddingLeft: 14, paddingRight: 9, paddingVertical: 8 },
+  chipOnText: { fontSize: 14, color: C.brandDark, fontWeight: "600" },
+  hScroll: { marginHorizontal: -20, flexGrow: 0 },
+  hRow: { paddingHorizontal: 20, gap: 8, paddingVertical: 2 },
+  chipAdd: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999, borderWidth: 1, borderColor: C.line, borderStyle: "dashed", paddingHorizontal: 12, paddingVertical: 7, marginTop: 12 },
+  chipAddText: { fontSize: 13.5, color: C.sub, fontWeight: "500" },
+  chip: { backgroundColor: C.card, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10, borderWidth: 1, borderColor: C.line },
+  chipSelected: { backgroundColor: C.brand, borderColor: C.brand },
+  chipText: { fontSize: 14, color: C.text, fontWeight: "600" },
+  chipSelectedText: { color: "#fff" },
+
+  scanCard: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: C.ink, borderRadius: 24, padding: 20, marginTop: 24 },
+  scanTitle: { fontSize: 18, fontWeight: "700", color: "#fff" },
+  scanText: { fontSize: 13.5, lineHeight: 19, color: "#B6C0CF", marginTop: 4 },
+  scanBtns: { flexDirection: "row", gap: 8, marginTop: 14 },
+  scanBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.brand, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
+  scanBtnGhost: { backgroundColor: "rgba(255,255,255,0.12)" },
+  scanBtnText: { fontSize: 13.5, fontWeight: "700", color: "#fff" },
+  scanArt: { width: 76, height: 76, borderRadius: 22, backgroundColor: C.brand, alignItems: "center", justifyContent: "center" },
+
+  card: { backgroundColor: C.card, borderRadius: 22, overflow: "hidden", ...shadow },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 58, paddingHorizontal: 16, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: C.lineSoft },
   rowLast: { borderBottomWidth: 0 },
-  rowPad: { padding: SP },
-  rowLabel: { fontSize: 16, color: C.text },
-  rowTitle: { fontSize: 16, fontWeight: "600", color: C.text },
-  rowValue: { fontSize: 16, color: C.sub, maxWidth: "55%" },
-  rowSub: { fontSize: 13.5, color: C.sub, marginTop: 2 },
-  rowInput: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 50, paddingLeft: SP, borderBottomWidth: hair, borderBottomColor: C.line },
-  rowField: { flex: 1, fontSize: 16, color: C.text, textAlign: "right", paddingRight: SP, paddingVertical: 12 },
+  rowPad: { padding: 18 },
+  rowLabel: { fontSize: 15.5, color: C.text, fontWeight: "500" },
+  rowValue: { fontSize: 14.5, color: C.sub, maxWidth: "50%", fontWeight: "500" },
+  rowInput: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 58, paddingLeft: 16, borderBottomWidth: 1, borderBottomColor: C.lineSoft },
+  fieldLabel: { fontSize: 15.5, color: C.text, width: 88, fontWeight: "500" },
+  rowField: { flex: 1, fontSize: 15, color: C.text, textAlign: "right", paddingRight: 16, paddingVertical: 12 },
+  tintIcon: { width: 34, height: 34, borderRadius: 11, alignItems: "center", justifyContent: "center" },
   done: { color: C.faint, textDecorationLine: "line-through" },
+  check: { width: 24, height: 24, borderRadius: 8, borderWidth: 2, borderColor: C.line, alignItems: "center", justifyContent: "center" },
+  checkOn: { backgroundColor: C.brand, borderColor: C.brand },
 
-  inputWrap: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: C.card, borderRadius: 12, borderWidth: hair, borderColor: C.line, paddingHorizontal: 14 },
-  searchWrap: { backgroundColor: C.fill, borderWidth: 0, marginTop: 8, marginBottom: 16 },
-  inputBare: { flex: 1, fontSize: 16, color: C.text, paddingVertical: 13 },
-  tokens: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
-  token: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.card, borderWidth: hair, borderColor: C.line, borderRadius: 8, paddingLeft: 11, paddingRight: 8, paddingVertical: 7 },
-  tokenText: { fontSize: 15, color: C.text },
-  suggest: { fontSize: 14, lineHeight: 21, marginTop: 12, marginHorizontal: 4 },
-  suggestLink: { color: C.brand, fontWeight: "500" },
+  inlineActions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 12 },
+  pill: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.card, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9, ...shadowSm },
+  pillStrong: { backgroundColor: C.brandSoft, shadowOpacity: 0, elevation: 0 },
+  pillText: { fontSize: 13.5, fontWeight: "600", color: C.text },
 
-  navLink: { fontSize: 16, color: C.brand, fontWeight: "500" },
-  navLinkSmall: { fontSize: 14, color: C.brand, fontWeight: "500" },
-  inlineActions: { flexDirection: "row", flexWrap: "wrap", gap: 22, marginTop: 14, marginHorizontal: 4 },
-  inlineBtn: { flexDirection: "row", alignItems: "center", gap: 6 },
+  btn: { flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 999, minHeight: 58, paddingLeft: 24, paddingRight: 8 },
+  btnPrimary: { backgroundColor: C.brand, ...shadowSm, shadowColor: C.brand, shadowOpacity: 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
+  btnSecondary: { backgroundColor: C.brandSoft, paddingRight: 24 },
+  btnText: { color: "#fff", fontSize: 16.5, fontWeight: "700", flex: 1, textAlign: "center" },
+  btnIcon: { width: 42, height: 42, borderRadius: 21, backgroundColor: C.card, alignItems: "center", justifyContent: "center" },
 
-  btn: { flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 12, minHeight: 50, paddingHorizontal: 18 },
-  btnPrimary: { backgroundColor: C.brand },
-  btnSecondary: { backgroundColor: C.brandSoft },
-  btnText: { color: "#fff", fontSize: 17, fontWeight: "600" },
+  stepper: { flexDirection: "row", alignItems: "center", backgroundColor: C.fill, borderRadius: 999, padding: 3 },
+  stepBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: C.card, alignItems: "center", justifyContent: "center" },
+  stepValue: { fontSize: 15, fontWeight: "700", color: C.text, minWidth: 30, textAlign: "center" },
 
-  stepper: { flexDirection: "row", alignItems: "center", backgroundColor: C.fill, borderRadius: 8 },
-  stepBtn: { width: 40, height: 32, alignItems: "center", justifyContent: "center" },
-  stepDivider: { width: hair, height: 18, backgroundColor: C.faint },
-  stepValue: { fontSize: 16, fontWeight: "600", color: C.text, minWidth: 34, textAlign: "center" },
+  rCard: { backgroundColor: C.card, borderRadius: 22, overflow: "hidden", ...shadowSm },
+  rCardGrid: { width: "47.8%" },
+  rArt: { height: 112, alignItems: "center", justifyContent: "center" },
+  rBadge: { position: "absolute", top: 10, left: 10, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(22,27,36,0.9)", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
+  rBadgeText: { fontSize: 11.5, fontWeight: "700", color: C.text },
+  rTitle: { fontSize: 15, lineHeight: 20, fontWeight: "700", color: C.text },
+  rMeta: { fontSize: 12.5, color: C.sub, marginTop: 4, fontWeight: "500" },
+  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 14, marginTop: 18 },
 
-  segment: { flexDirection: "row", backgroundColor: C.fill, borderRadius: 9, padding: 2, marginTop: 24, marginBottom: 14 },
-  segItem: { flex: 1, alignItems: "center", paddingVertical: 7, borderRadius: 7 },
-  segActive: { backgroundColor: C.card, shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
-  segText: { fontSize: 14, color: C.sub, fontWeight: "500" }, segTextActive: { color: C.text, fontWeight: "600" },
+  hero: { height: 190, borderRadius: 28, alignItems: "center", justifyContent: "center" },
+  heroTag: { position: "absolute", left: 14, bottom: 14, backgroundColor: "rgba(22,27,36,0.9)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  heroTagText: { fontSize: 12.5, fontWeight: "700", color: C.text },
+  recipeTitle: { fontSize: 26, lineHeight: 32, fontWeight: "800", color: C.text, marginTop: 18, letterSpacing: -0.5 },
+  facts: { flexDirection: "row", gap: 10, marginTop: 18 },
+  fact: { flex: 1, backgroundColor: C.card, borderRadius: 18, paddingVertical: 12, alignItems: "center", gap: 6, ...shadowSm },
+  factValue: { fontSize: 14.5, fontWeight: "700", color: C.text },
+  factLabel: { fontSize: 11.5, color: C.sub, marginTop: -4, fontWeight: "500" },
+  actionRow: { flexDirection: "row", gap: 10, marginTop: 20, alignItems: "center" },
+  roundBtn: { width: 58, height: 58, borderRadius: 29, backgroundColor: C.card, alignItems: "center", justifyContent: "center", ...shadowSm },
 
-  facts: { flexDirection: "row", backgroundColor: C.card, borderRadius: 12, borderWidth: hair, borderColor: C.line, marginTop: 18, paddingVertical: 12 },
-  fact: { flex: 1, alignItems: "center", paddingHorizontal: 4 },
-  factDivider: { borderLeftWidth: hair, borderLeftColor: C.line },
-  factValue: { fontSize: 16, fontWeight: "600", color: C.text },
-  factLabel: { fontSize: 12, color: C.sub, marginTop: 2 },
-  qty: { fontWeight: "600" },
-  haveText: { fontSize: 12.5, color: C.ok },
-  stepRow: { paddingHorizontal: SP, paddingVertical: 14, borderBottomWidth: hair, borderBottomColor: C.line },
-  stepLabel: { fontSize: 13, fontWeight: "600", color: C.brand, marginBottom: 4 },
-  stepText: { fontSize: 16, lineHeight: 24, color: C.text },
+  segment: { flexDirection: "row", backgroundColor: C.fill, borderRadius: 999, padding: 4, marginTop: 24, marginBottom: 16 },
+  segItem: { flex: 1, alignItems: "center", paddingVertical: 10, borderRadius: 999 },
+  segActive: { backgroundColor: C.card, ...shadowSm },
+  segText: { fontSize: 14, color: C.sub, fontWeight: "600" }, segTextActive: { color: C.text, fontWeight: "700" },
 
-  loadingBox: { alignItems: "center", paddingVertical: 80, gap: 14 },
-  loadingText: { fontSize: 15, color: C.sub, textAlign: "center" },
-  empty: { alignItems: "center", paddingVertical: 70, paddingHorizontal: 24 },
-  emptyTitle: { fontSize: 20, fontWeight: "600", color: C.text, marginTop: 14 },
-  emptyText: { fontSize: 15, lineHeight: 21, color: C.sub, marginTop: 6, textAlign: "center" },
+  qty: { fontSize: 14, color: C.sub, fontWeight: "600" },
+  havePill: { backgroundColor: C.brandSoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+  haveText: { fontSize: 11.5, color: C.brandDark, fontWeight: "700" },
+  stepCard: { flexDirection: "row", gap: 14, backgroundColor: C.card, borderRadius: 20, padding: 16, marginBottom: 10, ...shadowSm },
+  stepNum: { width: 32, height: 32, borderRadius: 16, backgroundColor: C.brand, alignItems: "center", justifyContent: "center" },
+  stepNumText: { color: "#fff", fontSize: 14, fontWeight: "800" },
+  stepText: { fontSize: 15.5, lineHeight: 23, color: C.text, flex: 1, marginTop: 4 },
+  macroGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  macro: { width: "48.5%", flexGrow: 1, flexBasis: "45%", borderRadius: 20, padding: 18 },
+  macroValue: { fontSize: 26, fontWeight: "800", letterSpacing: -0.5 },
+  macroLabel: { fontSize: 13.5, color: C.text, fontWeight: "600", marginTop: 2 },
 
-  profileRow: { flexDirection: "row", alignItems: "center", gap: 14, padding: SP },
-  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: C.brandSoft, alignItems: "center", justifyContent: "center" },
-  avatarText: { fontSize: 22, fontWeight: "600", color: C.brand },
-  profileName: { fontSize: 20, fontWeight: "600", color: C.text, padding: 0 },
-  statusRow: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 },
-  fieldLabel: { fontSize: 16, color: C.text, width: 104 },
+  loadingBox: { alignItems: "center", paddingVertical: 90, gap: 16 },
+  loadingText: { fontSize: 15, color: C.sub, textAlign: "center", fontWeight: "500" },
+  empty: { alignItems: "center", paddingVertical: 50, paddingHorizontal: 20 },
+  emptyArt: { width: 96, height: 96, borderRadius: 32, backgroundColor: C.brandSoft, alignItems: "center", justifyContent: "center" },
+  emptyTitle: { fontSize: 20, fontWeight: "800", color: C.text, marginTop: 18 },
+  emptyText: { fontSize: 15, lineHeight: 22, color: C.sub, textAlign: "center", marginTop: 6 },
+
+  profileRow: { flexDirection: "row", alignItems: "center", gap: 14 },
+  avatar: { width: 62, height: 62, borderRadius: 31, backgroundColor: C.brand, alignItems: "center", justifyContent: "center" },
+  avatarText: { color: "#fff", fontSize: 24, fontWeight: "800" },
+  profileName: { fontSize: 20, fontWeight: "800", color: C.text, padding: 0 },
+  statsRow: { flexDirection: "row", backgroundColor: C.bg, borderRadius: 16, marginTop: 18, paddingVertical: 12 },
+  stat: { flex: 1, alignItems: "center" },
+  statDivider: { borderLeftWidth: 1, borderLeftColor: C.line },
+  statValue: { fontSize: 19, fontWeight: "800", color: C.text },
+  statLabel: { fontSize: 12.5, color: C.sub, fontWeight: "500", marginTop: 2 },
+  statusPill: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.fill, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, flexShrink: 0 },
+  statusText: { fontSize: 13, color: C.text, fontWeight: "600" },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  credit: { textAlign: "center", fontSize: 13, color: C.faint, marginTop: 36 },
 
-  tabBar: { flexDirection: "row", backgroundColor: C.card, borderTopWidth: hair, borderTopColor: C.line, paddingBottom: Platform.OS === "ios" ? 26 : 8, paddingTop: 7 },
-  tabItem: { flex: 1, alignItems: "center", gap: 2 },
-  tabLabel: { fontSize: 11, color: C.faint, fontWeight: "500" },
-  tabDot: { position: "absolute", top: 0, right: -3, width: 7, height: 7, borderRadius: 4, backgroundColor: C.brand },
+  tabWrap: { position: "absolute", left: 0, right: 0, bottom: Platform.OS === "ios" ? 28 : 18, alignItems: "center" },
+  tabBar: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.card, borderRadius: 999, padding: 7, ...shadow, shadowOpacity: 0.12 },
+  tabItem: { flexDirection: "row", alignItems: "center", gap: 7, height: 48, minWidth: 52, paddingHorizontal: 15, borderRadius: 999, justifyContent: "center" },
+  tabItemActive: { backgroundColor: C.brandSoft, paddingHorizontal: 18 },
+  tabLabel: { fontSize: 14, fontWeight: "700", color: C.brand },
+  tabDot: { position: "absolute", top: -1, right: -3, width: 8, height: 8, borderRadius: 4, backgroundColor: C.rose, borderWidth: 1.5, borderColor: C.card },
 
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.3)" },
-  sheet: { backgroundColor: C.bg, borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingHorizontal: SP, paddingBottom: Platform.OS === "ios" ? 34 : 20 },
-  grabber: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, backgroundColor: "#D3D1CB", marginTop: 6 },
-  sheetHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 14 },
-  sheetTitle: { fontSize: 17, fontWeight: "600", color: C.text },
+  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)" },
+  sheet: { backgroundColor: C.bg, borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: 20, paddingBottom: 34 },
+  grabber: { width: 40, height: 5, borderRadius: 3, backgroundColor: C.line, alignSelf: "center", marginTop: 10 },
+  sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 14 },
+  sheetTitle: { fontSize: 20, fontWeight: "800", color: C.text },
+  option: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: C.card, borderRadius: 16, paddingHorizontal: 16, minHeight: 54, borderWidth: 1.5, borderColor: C.card },
+  optionOn: { borderColor: C.brand, backgroundColor: C.brandSoft },
+  optionText: { fontSize: 15.5, color: C.text, fontWeight: "600" },
 
-  cookRoot: { flex: 1, backgroundColor: C.card },
-  cookBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: SP, paddingTop: Platform.OS === "android" ? 48 : 60, paddingBottom: 12 },
-  cookCounter: { fontSize: 15, fontWeight: "600", color: C.text },
-  progressTrack: { height: 3, backgroundColor: C.fill }, progressFill: { height: 3, backgroundColor: C.brand },
-  cookRecipe: { fontSize: 14, color: C.sub, marginBottom: 16 },
-  cookStep: { fontSize: 24, lineHeight: 35, color: C.text },
-  cookFooter: { flexDirection: "row", gap: 12, padding: SP, paddingBottom: Platform.OS === "ios" ? 34 : 20, borderTopWidth: hair, borderTopColor: C.line },
-});
+  cookRoot: { flex: 1, backgroundColor: C.bg, paddingTop: Platform.OS === "android" ? 44 : 60 },
+  cookBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20 },
+  cookCounter: { fontSize: 15, fontWeight: "700", color: C.text },
+  cookBars: { flexDirection: "row", gap: 5, paddingHorizontal: 20, marginTop: 18 },
+  cookBarSeg: { flex: 1, height: 5, borderRadius: 3, backgroundColor: C.line },
+  cookNum: { fontSize: 64, fontWeight: "800", color: C.brand, letterSpacing: -2 },
+  cookStep: { fontSize: 25, lineHeight: 36, fontWeight: "600", color: C.text, marginTop: 8, letterSpacing: -0.3 },
+  cookRecipe: { fontSize: 14, color: C.sub, marginTop: 24, fontWeight: "500" },
+  cookFooter: { flexDirection: "row", gap: 12, padding: 20, paddingBottom: Platform.OS === "ios" ? 36 : 24, alignItems: "center" },
+  cookBack: { width: 58, height: 58, borderRadius: 29, backgroundColor: C.card, alignItems: "center", justifyContent: "center", ...shadowSm },
+}));

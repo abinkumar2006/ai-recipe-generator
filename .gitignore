@@ -8,3 +8,6 @@ mobile/ios/
 *.aab
 *.ipa
 *.keystore
+
+# Expo web export keeps fonts under assets/node_modules; it must be deployed.
+!backend/public/assets/node_modules/

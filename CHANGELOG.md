@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.0.0 — modern dark UI
+- Chosen by Devqora from three style options: modern dark (charcoal, bright green accent).
+- Plus Jakarta Sans font, rounded cards, pill chips, floating tab bar, "Scan your fridge" card, horizontal cuisine and meal chips.
+- Recipe: hero card, stat tiles, round action buttons, numbered step cards, colour macro tiles, chef's tips.
+- Saved recipes as a 2-column card grid; profile with stats; new focused cooking mode with step progress segments.
+- New dark app icon (green steaming bowl).
+
 ## 3.0.0 — native-style UI
 - Replaced the dark gradient look with a restrained light design: system font, one accent colour, no gradients or decorative icons.
 - iOS-style large titles, standard bottom tab bar, grouped list rows and bottom-sheet pickers for Cuisine, Meal, Diet, Difficulty and Time.

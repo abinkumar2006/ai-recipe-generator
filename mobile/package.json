@@ -1,12 +1,14 @@
 {
   "name": "ai-recipe-generator-mobile",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "main": "index.ts",
   "dependencies": {
+    "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
     "@expo/vector-icons": "^15.0.2",
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~58.1.2",
     "expo-build-properties": "~58.0.12",
+    "expo-font": "~58.0.12",
     "expo-haptics": "~58.0.8",
     "expo-image-picker": "~58.0.10",
     "expo-linear-gradient": "~58.0.4",
