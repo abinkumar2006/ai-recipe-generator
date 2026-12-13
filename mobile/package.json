@@ -1,6 +1,6 @@
 {
   "name": "ai-recipe-generator-mobile",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "main": "index.ts",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

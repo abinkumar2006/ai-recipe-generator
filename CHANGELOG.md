@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.0 — native-style UI
+- Replaced the dark gradient look with a restrained light design: system font, one accent colour, no gradients or decorative icons.
+- iOS-style large titles, standard bottom tab bar, grouped list rows and bottom-sheet pickers for Cuisine, Meal, Diet, Difficulty and Time.
+- Recipe: plain title and facts strip (time, servings, level, calories), segmented Ingredients / Method / Nutrition, nutrition as a table.
+- Saved as a searchable list; Profile as grouped settings. Cooking mode is a clean full-screen reader with Previous / Next.
+- New app icon (white steaming bowl on terracotta). "Developed by Devqora and team" kept on Cook and Profile.
+
 ## 2.0.0 — redesign
 - New UI: warm dark theme with orange gradients, Ionicons, floating tab bar, greeting header with live server status.
 - Home: ingredient chips with quick-add suggestions, photo scan tiles, collapsible preferences with segmented controls.
