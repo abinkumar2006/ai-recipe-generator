@@ -20,6 +20,8 @@ export const recipeSchema = z.object({
   }).default({ calories: 0, proteinGrams: 0, carbsGrams: 0, fatGrams: 0 }),
   tips: z.array(z.string()).default([]),
   allergenNotes: z.string().default("Verify every ingredient label for allergens."),
+  /** English description of the finished dish, used to show a picture of it. */
+  imagePrompt: z.string().max(400).default(""),
 });
 export type Recipe = z.infer<typeof recipeSchema>;
 
@@ -33,7 +35,7 @@ export const recipeJsonSchema = {
   type: "object",
   additionalProperties: false,
   required: ["title", "description", "cuisine", "mealType", "prepMinutes", "cookMinutes", "servings",
-    "difficulty", "ingredients", "steps", "nutrition", "tips", "allergenNotes"],
+    "difficulty", "ingredients", "steps", "nutrition", "tips", "allergenNotes", "imagePrompt"],
   properties: {
     title: { type: "string" },
     description: { type: "string" },
@@ -51,6 +53,7 @@ export const recipeJsonSchema = {
       },
     },
     steps: { type: "array", items: { type: "string" } },
+    imagePrompt: { type: "string" },
     nutrition: {
       type: "object", additionalProperties: false,
       required: ["calories", "proteinGrams", "carbsGrams", "fatGrams"],

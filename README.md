@@ -1,4 +1,4 @@
-# AI Recipe Generator (v4.0)
+# AI Recipe Generator (v4.1)
 
 Developed by **Devqora** and team.
 

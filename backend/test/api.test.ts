@@ -55,6 +55,16 @@ test("prompt includes constraints and strips injection characters", () => {
   assert.doesNotMatch(p, /Cuisine/);
 });
 
+test("prompt asks for the chosen language", () => {
+  assert.match(buildRecipePrompt({ ingredients: ["egg"], language: "Tamil" }), /in Tamil, using its native script/);
+  assert.doesNotMatch(buildRecipePrompt({ ingredients: ["egg"], language: "English" }), /native script/);
+});
+
+test("rejects an unknown language", async () => {
+  const r = await fetch(`${base}/api/recipes/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ingredients: ["egg"], language: "Klingon" }) });
+  assert.equal(r.status, 400);
+});
+
 test("serves the web app at /", async () => {
   const r = await fetch(`${base}/`);
   assert.equal(r.status, 200);

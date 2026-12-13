@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { ScrollViewInstance } from "react-native";
 import {
-  ActivityIndicator, Alert, BackHandler, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share,
+  ActivityIndicator, Alert, BackHandler, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share,
   StatusBar, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -9,6 +9,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as Speech from "expo-speech";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { translator, LANGS, type LangCode } from "./i18n";
 import { useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from "@expo-google-fonts/plus-jakarta-sans";
 
 const HOSTED_API_URL = "https://ai-recipe-generator-ig3r.onrender.com";
@@ -16,7 +17,7 @@ const HOSTED_API_URL = "https://ai-recipe-generator-ig3r.onrender.com";
 const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL
   || (Platform.OS === "web" && typeof window !== "undefined" && /^https?:/.test(window.location.origin) ? window.location.origin : HOSTED_API_URL);
 const REQUEST_TIMEOUT_MS = 90_000;
-const VERSION = "4.0.0";
+const VERSION = "4.1.0";
 
 type AlertButton = { text: string; onPress?: () => void; style?: "default" | "cancel" | "destructive" };
 /** Alert.alert does nothing on react-native-web, so fall back to the browser's dialogs there. */
@@ -39,13 +40,15 @@ type Recipe = {
   prepMinutes: number; cookMinutes: number; servings: number; difficulty: string;
   ingredients: { name: string; quantity: string }[]; steps: string[];
   nutrition: { calories: number; proteinGrams: number; carbsGrams: number; fatGrams: number };
-  tips: string[]; allergenNotes: string;
+  tips: string[]; allergenNotes: string; imagePrompt?: string;
 };
 type ShopItem = { text: string; done: boolean };
 type Tab = "Home" | "Create" | "Saved" | "Profile";
 type ApiState = "checking" | "connected" | "missing-key" | "offline";
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
-type Picker = { title: string; options: string[]; value: string; onPick: (v: string) => void } | null;
+type Picker = { title: string; options: string[]; value: string; onPick: (v: string) => void; label?: (v: string) => string } | null;
+/** Current translator; set on every render of App so child components use the chosen language. */
+let L = translator("en");
 
 /* ---------- design tokens ---------- */
 const C = {
@@ -60,20 +63,20 @@ const KEYS = {
   shopping: "ai-recipe-generator-shopping-v1",
   history: "ai-recipe-generator-history-v1",
   server: "ai-recipe-generator-server-v1",
+  lang: "ai-recipe-generator-lang-v1",
 };
 const CUISINES = ["Any", "Indian", "South Indian", "Italian", "Chinese", "Mexican", "Thai", "Mediterranean"];
 const MEALS = ["Breakfast", "Lunch", "Dinner", "Snack", "Dessert"];
 const DIETS = ["No restriction", "Vegetarian", "Vegan", "Eggetarian", "High protein", "Gluten-free", "Low carb"];
 const LEVELS = ["Any", "Easy", "Medium", "Hard"];
 const TIMES = ["Any", "15", "30", "45", "60"];
-const SUGGESTIONS = ["eggs", "tomato", "onion", "rice", "paneer", "chicken", "spinach", "potato", "garlic", "pasta"];
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const totalMinutes = (r: Recipe) => (Number(r.prepMinutes) || 0) + (Number(r.cookMinutes) || 0);
 const cleanUrl = (u: string) => u.trim().replace(/\/+$/, "");
 const tap = () => { if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {}); };
 const splitList = (v: string) => v.split(/[,\n]/).map(x => x.trim().toLowerCase()).filter(Boolean);
-const timeLabel = (t: string) => t === "Any" ? "No limit" : `Up to ${t} min`;
+const timeLabel = (v: string) => v === "Any" ? L.t("noLimit") : L.t("upTo", { n: v });
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** Fills in anything the server left out so the UI never crashes on a partial recipe. */
@@ -87,8 +90,15 @@ function normalize(r: Partial<Recipe>): Recipe {
     ingredients: Array.isArray(r.ingredients) ? r.ingredients : [],
     steps: Array.isArray(r.steps) ? r.steps : [],
     nutrition: { calories: 0, proteinGrams: 0, carbsGrams: 0, fatGrams: 0, ...(r.nutrition || {}) },
-    tips: Array.isArray(r.tips) ? r.tips : [], allergenNotes: r.allergenNotes || "",
+    tips: Array.isArray(r.tips) ? r.tips : [], allergenNotes: r.allergenNotes || "", imagePrompt: r.imagePrompt || "",
   };
+}
+
+/** A generated picture of the dish (free, no key; each phone fetches its own). Same recipe gives the same picture. */
+function dishImageUrl(r: Recipe) {
+  const prompt = `${r.imagePrompt || r.title}, appetizing home-cooked dish, food photography, served on a plate, natural light`;
+  let h = 7; for (const ch of r.title) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 300))}?width=960&height=600&seed=${h % 100000}`;
 }
 
 function recipeAsText(r: Recipe) {
@@ -128,6 +138,12 @@ export default function App() {
   const [speaking, setSpeaking] = useState(false);
   const [cookStep, setCookStep] = useState<number | null>(null);
   const [picker, setPicker] = useState<Picker>(null);
+  const [lang, setLang] = useState<LangCode>("en");
+  const [showServer, setShowServer] = useState(false);
+  const [versionTaps, setVersionTaps] = useState(0);
+  const tr = useMemo(() => translator(lang), [lang]);
+  L = tr; s = lang === "en" ? sFont : sSystem;
+  const { t, opt } = tr;
   const scrollRef = useRef<ScrollViewInstance>(null);
   const [fontsLoaded] = useFonts({ PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold });
 
@@ -160,8 +176,8 @@ export default function App() {
       if (!r.ok) throw new Error(data.error || `Server error (${r.status})`);
       return data;
     } catch (e: any) {
-      if (e?.name === "AbortError") throw new Error("The server took too long to answer. Try again.");
-      if (e instanceof TypeError) throw new Error(`Can't reach the server at ${serverUrl}. Check Profile > Server.`);
+      if (e?.name === "AbortError") throw new Error(L.t("tooLong"));
+      if (e instanceof TypeError) throw new Error(L.t("cantReach"));
       throw e;
     } finally { clearTimeout(timer); }
   }
@@ -179,7 +195,8 @@ export default function App() {
 
   async function loadData() {
     try {
-      const [s, p, sh, h, sv] = await Promise.all([KEYS.saved, KEYS.prefs, KEYS.shopping, KEYS.history, KEYS.server].map(k => AsyncStorage.getItem(k)));
+      const [s, p, sh, h, sv, lg] = await Promise.all([KEYS.saved, KEYS.prefs, KEYS.shopping, KEYS.history, KEYS.server, KEYS.lang].map(k => AsyncStorage.getItem(k)));
+      if (lg && LANGS.some(l => l.code === lg)) setLang(lg as LangCode); else askLanguage("en");
       if (s) setSaved(JSON.parse(s).map(normalize));
       if (h) setHistory(JSON.parse(h).map(normalize));
       if (sh) {
@@ -213,10 +230,23 @@ export default function App() {
   }
   const removeItem = (x: string) => setItems(items.filter(i => i !== x));
 
+  function chooseLang(code: string) {
+    const next = (LANGS.find(l => l.code === code)?.code || "en") as LangCode;
+    setLang(next); AsyncStorage.setItem(KEYS.lang, next).catch(() => {});
+    // Swap the starter ingredients into the new language if the user hasn't changed them yet.
+    const starters = LANGS.map(l => translator(l.code).suggestions.slice(1, 4).join("|"));
+    if (starters.includes(items.join("|")) || items.join("|") === "tomato|onion|rice") setItems(translator(next).suggestions.slice(1, 4).map(x => x.toLowerCase()));
+    Speech.stop(); setSpeaking(false);
+  }
+  function askLanguage(current: string) {
+    setPicker({ title: "Language / भाषा", options: LANGS.map(l => l.code), value: current, onPick: chooseLang,
+      label: c => { const l = LANGS.find(x => x.code === c)!; return l.code === "en" ? l.native : `${l.native}  ·  ${l.english}`; } });
+  }
+
   async function generate(different = false) {
     const list = [...items, ...splitList(draft)];
     if (draft.trim()) addItems(draft);
-    if (!list.length) { notify("Add ingredients", "Add at least one ingredient."); return; }
+    if (!list.length) { notify(t("addIngTitle"), t("addIngText")); return; }
     tap();
     setLoading(true); Speech.stop(); setSpeaking(false);
     if (!different) { setRecipe(null); setTab("Create"); }
@@ -228,6 +258,7 @@ export default function App() {
           ...(maxTime !== "Any" ? { maxMinutes: Number(maxTime) } : {}),
           ...(different && recipe ? { avoidTitles: [recipe.title, ...history.slice(0, 4).map(h => h.title)] } : {}),
         },
+        language: tr.info.ai,
       });
       const r = normalize(data.recipe);
       setRecipe(r); setTab("Create");
@@ -235,7 +266,7 @@ export default function App() {
       setHistory(nextHistory); store(KEYS.history, nextHistory);
     } catch (e: any) {
       if (!different) setTab("Home");
-      notify("Couldn't create a recipe", e.message || "Check your connection and server settings.");
+      notify(t("genFail"), e.message || t("tryAgain"));
     } finally { setLoading(false); }
   }
 
@@ -244,7 +275,7 @@ export default function App() {
       ? await ImagePicker.requestCameraPermissionsAsync()
       : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      notify("Permission needed", source === "camera" ? "Allow camera access to photograph your ingredients." : "Allow photo access to pick an ingredient photo.");
+      notify(t("permTitle"), source === "camera" ? t("permCamera") : t("permPhotos"));
       return;
     }
     const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], base64: true, quality: 0.5, allowsEditing: false };
@@ -256,13 +287,13 @@ export default function App() {
       const mime = asset.mimeType === "image/png" ? "image/png" : asset.mimeType === "image/webp" ? "image/webp" : "image/jpeg";
       const data = await api_fetch("/api/ingredients/detect", { imageBase64: asset.base64, mimeType: mime });
       const found: string[] = (data.ingredients || []).map((x: string) => String(x).toLowerCase());
-      if (!found.length) { notify("No ingredients found", "Try a closer, brighter photo."); return; }
-      const unsure = (data.uncertainItems || []).length ? `\n\nNot sure about: ${data.uncertainItems.join(", ")}` : "";
-      notify("Ingredients found", `${found.join(", ")}${unsure}`, [
-        { text: "Replace list", onPress: () => setItems(found.slice(0, 30)) },
-        { text: "Add to list", onPress: () => setItems([...new Set([...items, ...found])].slice(0, 30)), style: "default" },
+      if (!found.length) { notify(t("noneFound"), t("noneFoundText")); return; }
+      const unsure = (data.uncertainItems || []).length ? `\n\n${t("notSure", { x: data.uncertainItems.join(", ") })}` : "";
+      notify(t("found"), `${found.join(", ")}${unsure}`, [
+        { text: t("replaceList"), onPress: () => setItems(found.slice(0, 30)) },
+        { text: t("addToList"), onPress: () => setItems([...new Set([...items, ...found])].slice(0, 30)), style: "default" },
       ]);
-    } catch (e: any) { notify("Couldn't read the photo", e.message); } finally { setDetecting(false); }
+    } catch (e: any) { notify(t("photoFail"), e.message); } finally { setDetecting(false); }
   }
 
   const isSaved = !!recipe && saved.some(x => x.id === recipe.id || x.title === recipe.title);
@@ -272,9 +303,9 @@ export default function App() {
     persistSaved(isSaved ? saved.filter(x => x.id !== recipe.id && x.title !== recipe.title) : [{ ...recipe, savedAt: Date.now() }, ...saved]);
   }
   function deleteSaved(r: Recipe) {
-    notify("Remove from saved?", r.title, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Remove", style: "destructive", onPress: () => persistSaved(saved.filter(x => x.id !== r.id)) },
+    notify(t("removeSavedQ"), r.title, [
+      { text: t("cancel"), style: "cancel" },
+      { text: t("remove"), style: "destructive", onPress: () => persistSaved(saved.filter(x => x.id !== r.id)) },
     ]);
   }
   function addToShopping(item: Recipe) {
@@ -285,9 +316,9 @@ export default function App() {
       .filter(text => !shopping.some(s => s.text.toLowerCase() === text.toLowerCase()));
     persistShopping([...shopping, ...fresh.map(text => ({ text, done: false }))]);
     tap();
-    notify("Shopping list", fresh.length
-      ? `Added ${fresh.length} item${fresh.length > 1 ? "s" : ""}. Ingredients you already have were skipped.`
-      : "You already have everything, or it's already on your list.");
+    notify(t("shoppingList"), fresh.length
+      ? t("addedItems", { n: fresh.length })
+      : t("nothingAdded"));
   }
   async function shareText(title: string, message: string) {
     try { await Share.share({ title, message }); } catch { /* cancelled */ }
@@ -295,14 +326,14 @@ export default function App() {
   function speak(text: string) {
     Speech.stop();
     setSpeaking(true);
-    Speech.speak(text, { rate: 0.95, onDone: () => setSpeaking(false), onStopped: () => setSpeaking(false), onError: () => setSpeaking(false) });
+    Speech.speak(text, { language: tr.info.speech, rate: 0.95, onDone: () => setSpeaking(false), onStopped: () => setSpeaking(false), onError: () => setSpeaking(false) });
   }
   const stopSpeaking = () => { Speech.stop(); setSpeaking(false); };
 
   function saveProfile() {
     store(KEYS.prefs, { name: profileName, diet, avoid, cuisine, servings });
     tap();
-    notify("Preferences saved", "They'll be used for new recipes.");
+    notify(t("prefsSaved"), t("prefsSavedText"));
   }
   function saveServer() {
     const url = cleanUrl(serverDraft);
@@ -317,8 +348,8 @@ export default function App() {
   }, [saved, search]);
   const statusText = { connected: "Connected", "missing-key": "Server has no AI key", checking: "Connecting…", offline: "Can't reach server" }[api];
   const statusColor = api === "connected" ? C.ok : api === "checking" ? C.faint : C.brand;
-  const suggestions = SUGGESTIONS.filter(x => !items.includes(x)).slice(0, 6);
-  const open = (title: string, options: string[], value: string, onPick: (v: string) => void) => setPicker({ title, options, value, onPick });
+  const suggestions = tr.suggestions.filter(x => !items.includes(x.toLowerCase())).slice(0, 6);
+  const open = (title: string, options: string[], value: string, onPick: (v: string) => void, label: (v: string) => string = opt) => setPicker({ title, options, value, onPick, label });
 
   if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
 
@@ -330,7 +361,7 @@ export default function App() {
       <StatusBar barStyle="light-content" />
       <View style={s.cookBar}>
         <IconBtn icon="close" label="Close cooking mode" onPress={() => { stopSpeaking(); setCookStep(null); }} />
-        <Text style={s.cookCounter}>Step {cookStep + 1} of {recipe.steps.length}</Text>
+        <Text style={s.cookCounter}>{t("stepOf", { n: cookStep + 1, total: recipe.steps.length })}</Text>
         <IconBtn icon={speaking ? "stop" : "volume-high-outline"} label="Read step aloud" onPress={() => speaking ? stopSpeaking() : speak(step)} />
       </View>
       <View style={s.cookBars}>
@@ -346,7 +377,7 @@ export default function App() {
           style={[s.cookBack, cookStep === 0 && { opacity: 0.35 }]} accessibilityLabel="Previous step">
           <Ionicons name="arrow-back" size={22} color={C.text} />
         </Pressable>
-        <Button style={{ flex: 1 }} icon={last ? "checkmark" : "arrow-forward"} label={last ? "Finish" : "Next step"}
+        <Button style={{ flex: 1 }} icon={last ? "checkmark" : "arrow-forward"} label={last ? t("finish") : t("nextStep")}
           onPress={() => { stopSpeaking(); tap(); last ? setCookStep(null) : setCookStep(cookStep + 1); }} />
       </View>
     </View>;
@@ -354,8 +385,8 @@ export default function App() {
 
   const firstName = profileName.trim() && profileName.trim() !== "Home Cook" ? profileName.trim().split(/\s+/)[0] : "";
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  const titles: Record<Tab, string> = { Home: "", Create: "Recipe", Saved: "Saved recipes", Profile: "Profile" };
+  const greeting = hour < 12 ? t("greetMorning") : hour < 17 ? t("greetAfternoon") : t("greetEvening");
+  const titles: Record<Tab, string> = { Home: "", Create: t("tabRecipe"), Saved: t("titleSaved"), Profile: t("tabProfile") };
 
   return <View style={s.root}>
     <StatusBar barStyle="light-content" />
@@ -366,8 +397,11 @@ export default function App() {
           ? <View style={s.homeHead}>
               <View style={{ flex: 1 }}>
                 <Text style={s.hello}>{firstName ? `${greeting}, ${firstName}` : greeting}</Text>
-                <Text style={s.homeTitle}>What are we cooking today?</Text>
+                <Text style={s.homeTitle}>{t("homeTitle")}</Text>
               </View>
+              <Pressable onPress={() => askLanguage(lang)} style={s.langBtn} accessibilityLabel="Language">
+                <Ionicons name="language" size={18} color={C.text} /><Text style={s.langBtnText}>{tr.info.code.toUpperCase()}</Text>
+              </Pressable>
               <Pressable onPress={() => setTab("Profile")} style={s.headAvatar} accessibilityLabel="Profile">
                 <Text style={s.headAvatarText}>{(profileName.trim()[0] || "C").toUpperCase()}</Text>
               </Pressable>
@@ -380,9 +414,9 @@ export default function App() {
               </View>}
             </View>}
 
-        {api !== "connected" && api !== "checking" && <Pressable style={s.notice} onPress={() => setTab("Profile")}>
+        {api !== "connected" && api !== "checking" && <Pressable style={s.notice} onPress={() => checkApi(serverUrl)}>
           <View style={s.noticeIcon}><Ionicons name="cloud-offline-outline" size={18} color={C.warnText} /></View>
-          <Text style={s.noticeText}>{statusText}. Recipes need the server. Tap to check.</Text>
+          <Text style={s.noticeText}>{api === "offline" ? t("offline") : t("missingKey")}</Text>
           <Ionicons name="chevron-forward" size={16} color={C.warnText} />
         </Pressable>}
 
@@ -390,20 +424,20 @@ export default function App() {
           <View style={s.searchPill}>
             <Ionicons name="search" size={20} color={C.sub} />
             <TextInput style={s.searchInput} value={draft} onChangeText={setDraft} onSubmitEditing={() => addItems(draft)}
-              placeholder="Add ingredients you have…" placeholderTextColor={C.faint} returnKeyType="done" blurOnSubmit={false} />
+              placeholder={t("addPlaceholder")} placeholderTextColor={C.faint} returnKeyType="done" blurOnSubmit={false} />
             <Pressable onPress={() => addItems(draft)} disabled={!draft.trim()} style={[s.addBtn, !draft.trim() && { opacity: 0.35 }]} accessibilityLabel="Add ingredient">
               <Ionicons name="add" size={22} color="#fff" />
             </Pressable>
           </View>
 
-          <SectionHead title="Your ingredients" count={items.length} action={items.length ? "Clear all" : undefined} onAction={() => setItems([])} />
+          <SectionHead title={t("yourIngredients")} count={items.length} action={items.length ? t("clearAll") : undefined} onAction={() => setItems([])} />
           {items.length > 0
             ? <View style={s.chips}>
                 {items.map(x => <Pressable key={x} onPress={() => removeItem(x)} style={s.chipOn} accessibilityLabel={`Remove ${x}`}>
                   <Text style={s.chipOnText}>{cap(x)}</Text><Ionicons name="close-circle" size={16} color={C.brand} />
                 </Pressable>)}
               </View>
-            : <Text style={s.muted}>Nothing added yet. Type above or pick from the suggestions.</Text>}
+            : <Text style={s.muted}>{t("noIngredients")}</Text>}
           {suggestions.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.hScroll} contentContainerStyle={s.hRow}>
             {suggestions.map(x => <Pressable key={x} onPress={() => addItems(x)} style={s.chipAdd}>
               <Ionicons name="add" size={15} color={C.sub} /><Text style={s.chipAddText}>{cap(x)}</Text>
@@ -412,43 +446,43 @@ export default function App() {
 
           <View style={s.scanCard}>
             <View style={{ flex: 1 }}>
-              <Text style={s.scanTitle}>Scan your fridge</Text>
-              <Text style={s.scanText}>Snap a photo and we'll list the ingredients for you.</Text>
+              <Text style={s.scanTitle}>{t("scanTitle")}</Text>
+              <Text style={s.scanText}>{t("scanText")}</Text>
               <View style={s.scanBtns}>
                 <Pressable onPress={() => detectIngredients("camera")} disabled={detecting} style={s.scanBtn}>
-                  <Ionicons name="camera" size={16} color="#fff" /><Text style={s.scanBtnText}>{detecting ? "Reading…" : "Camera"}</Text>
+                  <Ionicons name="camera" size={16} color="#fff" /><Text style={s.scanBtnText}>{detecting ? t("reading") : t("camera")}</Text>
                 </Pressable>
                 <Pressable onPress={() => detectIngredients("library")} disabled={detecting} style={[s.scanBtn, s.scanBtnGhost]}>
-                  <Ionicons name="images-outline" size={16} color="#fff" /><Text style={[s.scanBtnText, { color: "#fff" }]}>Gallery</Text>
+                  <Ionicons name="images-outline" size={16} color="#fff" /><Text style={[s.scanBtnText, { color: "#fff" }]}>{t("gallery")}</Text>
                 </Pressable>
               </View>
             </View>
             <View style={s.scanArt}>{detecting ? <ActivityIndicator color="#fff" /> : <Ionicons name="scan" size={40} color="#fff" />}</View>
           </View>
 
-          <SectionHead title="Cuisine" />
+          <SectionHead title={t("cuisine")} />
           <ChipRow options={CUISINES} value={cuisine} onChange={setCuisine} />
-          <SectionHead title="Meal" />
+          <SectionHead title={t("meal")} />
           <ChipRow options={MEALS} value={meal} onChange={setMeal} />
 
-          <SectionHead title="More options" />
+          <SectionHead title={t("moreOptions")} />
           <Card>
-            <Row icon="leaf-outline" tint="green" label="Diet" value={diet} onPress={() => open("Diet", DIETS, diet, setDiet)} chevron />
-            <Row icon="speedometer-outline" tint="purple" label="Difficulty" value={level} onPress={() => open("Difficulty", LEVELS, level, setLevel)} chevron />
-            <Row icon="time-outline" tint="blue" label="Time" value={timeLabel(maxTime)} onPress={() => open("Time", TIMES, maxTime, setMaxTime)} chevron />
-            <Row icon="people-outline" tint="orange" label="Servings" right={<Stepper value={servings} onChange={setServings} />} />
+            <Row icon="leaf-outline" tint="green" label={t("diet")} value={opt(diet)} onPress={() => open(t("diet"), DIETS, diet, setDiet)} chevron />
+            <Row icon="speedometer-outline" tint="purple" label={t("difficulty")} value={opt(level)} onPress={() => open(t("difficulty"), LEVELS, level, setLevel)} chevron />
+            <Row icon="time-outline" tint="blue" label={t("time")} value={timeLabel(maxTime)} onPress={() => open(t("time"), TIMES, maxTime, setMaxTime, timeLabel)} chevron />
+            <Row icon="people-outline" tint="orange" label={t("servings")} right={<Stepper value={servings} onChange={setServings} />} />
             <View style={[s.rowInput, s.rowLast]}>
               <TintIcon icon="ban-outline" tint="rose" />
-              <Text style={s.fieldLabel} numberOfLines={1}>Avoid</Text>
-              <TextInput style={s.rowField} value={avoid} onChangeText={setAvoid} placeholder="e.g. peanuts" placeholderTextColor={C.faint} />
+              <Text style={s.fieldLabel} numberOfLines={1}>{t("avoid")}</Text>
+              <TextInput style={s.rowField} value={avoid} onChangeText={setAvoid} placeholder={t("avoidPh")} placeholderTextColor={C.faint} />
             </View>
           </Card>
 
-          <Button style={{ marginTop: 24 }} icon="arrow-forward" label={loading ? "Finding a recipe…" : "Find a recipe"} loading={loading}
+          <Button style={{ marginTop: 24 }} icon="arrow-forward" label={loading ? t("finding") : t("findRecipe")} loading={loading}
             disabled={!items.length} onPress={() => generate(false)} />
 
           {history.length > 0 && <>
-            <SectionHead title="Recently made" />
+            <SectionHead title={t("recent")} />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.hScroll} contentContainerStyle={[s.hRow, { gap: 14 }]}>
               {history.slice(0, 8).map(r => <RecipeCard key={r.id} r={r} width={210} onPress={() => { setRecipe(r); setTab("Create"); }} />)}
             </ScrollView>
@@ -457,25 +491,25 @@ export default function App() {
         </>}
 
         {tab === "Create" && <>{loading && !recipe
-          ? <View style={s.loadingBox}><ActivityIndicator size="large" color={C.brand} /><Text style={s.loadingText}>Finding a recipe that uses your ingredients…</Text></View>
+          ? <View style={s.loadingBox}><ActivityIndicator size="large" color={C.brand} /><Text style={s.loadingText}>{t("loadingText")}</Text></View>
           : recipe
             ? <RecipeView recipe={recipe} loading={loading} speaking={speaking} have={items}
                 onShop={() => addToShopping(recipe)} onAnother={() => generate(true)} onCook={() => { tap(); setCookStep(0); }}
                 onSpeak={() => speaking ? stopSpeaking() : speak(recipe.steps.map((x, i) => `Step ${i + 1}. ${x}`).join(" "))} />
-            : <Empty icon="restaurant-outline" title="No recipe yet" text="Add a few ingredients on the Home tab, then tap Find a recipe."
-                action="Add ingredients" onAction={() => setTab("Home")} />}
+            : <Empty icon="restaurant-outline" title={t("noRecipeTitle")} text={t("noRecipeText")}
+                action={t("addIngredients")} onAction={() => setTab("Home")} />}
         </>}
 
         {tab === "Saved" && <>
           {saved.length > 0 && <View style={[s.searchPill, { marginTop: 4 }]}>
             <Ionicons name="search" size={20} color={C.sub} />
-            <TextInput style={s.searchInput} value={search} onChangeText={setSearch} placeholder="Search saved recipes" placeholderTextColor={C.faint} />
+            <TextInput style={s.searchInput} value={search} onChangeText={setSearch} placeholder={t("searchSaved")} placeholderTextColor={C.faint} />
           </View>}
           {saved.length === 0
-            ? <Empty icon="heart-outline" title="No saved recipes" text="Tap the heart on a recipe to keep it here. Saved recipes work offline." />
-            : filteredSaved.length === 0 ? <Text style={s.muted}>No results for "{search}".</Text>
+            ? <Empty icon="heart-outline" title={t("noSavedTitle")} text={t("noSavedText")} />
+            : filteredSaved.length === 0 ? <Text style={s.muted}>{t("noResults", { q: search })}</Text>
             : <View style={s.grid}>{filteredSaved.map(r => <RecipeCard key={r.id} r={r} onPress={() => { setRecipe(r); setTab("Create"); }} onLongPress={() => deleteSaved(r)} />)}</View>}
-          {saved.length > 0 && <Text style={s.footnote}>Touch and hold a recipe to remove it.</Text>}
+          {saved.length > 0 && <Text style={s.footnote}>{t("holdToRemove")}</Text>}
         </>}
 
         {tab === "Profile" && <>
@@ -483,21 +517,21 @@ export default function App() {
             <View style={s.profileRow}>
               <View style={s.avatar}><Text style={s.avatarText}>{(profileName.trim()[0] || "C").toUpperCase()}</Text></View>
               <View style={{ flex: 1 }}>
-                <TextInput style={s.profileName} value={profileName} onChangeText={setProfileName} placeholder="Your name" placeholderTextColor={C.faint} />
-                <Text style={s.muted}>Tap your name to change it</Text>
+                <TextInput style={s.profileName} value={profileName} onChangeText={setProfileName} placeholder={t("yourName")} placeholderTextColor={C.faint} />
+                <Text style={s.muted}>{t("tapName")}</Text>
               </View>
             </View>
             <View style={s.statsRow}>
-              {([[saved.length, "Saved"], [history.length, "Cooked"], [shopping.filter(x => !x.done).length, "To buy"]] as [number, string][]).map(([v, k], i) =>
+              {([[saved.length, t("statSaved")], [history.length, t("statCooked")], [shopping.filter(x => !x.done).length, t("statToBuy")]] as [number, string][]).map(([v, k], i) =>
                 <View key={k} style={[s.stat, i > 0 && s.statDivider]}><Text style={s.statValue}>{v}</Text><Text style={s.statLabel}>{k}</Text></View>)}
             </View>
           </Card>
 
-          <SectionHead title="Shopping list" count={shopping.length || undefined}
-            action={shopping.length ? "Share" : undefined} onAction={() => shareText("Shopping list", shopping.filter(x => !x.done).map(x => `• ${x.text}`).join("\n"))} />
+          <SectionHead title={t("shoppingList")} count={shopping.length || undefined}
+            action={shopping.length ? t("share") : undefined} onAction={() => shareText(t("shoppingList"), shopping.filter(x => !x.done).map(x => `• ${x.text}`).join("\n"))} />
           <Card>
             {shopping.length === 0
-              ? <View style={s.rowPad}><Text style={s.muted}>Empty. Open a recipe and tap the cart button to add its ingredients.</Text></View>
+              ? <View style={s.rowPad}><Text style={s.muted}>{t("shoppingEmpty")}</Text></View>
               : shopping.map((item, i) => <Pressable key={`${item.text}-${i}`} style={[s.row, i === shopping.length - 1 && s.rowLast]}
                   onPress={() => persistShopping(shopping.map((x, j) => j === i ? { ...x, done: !x.done } : x))}>
                   <Check on={item.done} />
@@ -505,23 +539,30 @@ export default function App() {
                 </Pressable>)}
           </Card>
           {shopping.length > 0 && <View style={s.inlineActions}>
-            <Pill label="Remove checked" icon="checkmark-done" onPress={() => persistShopping(shopping.filter(x => !x.done))} />
-            <Pill label="Clear" icon="trash-outline" onPress={() => notify("Clear shopping list?", "", [{ text: "Cancel", style: "cancel" }, { text: "Clear", style: "destructive", onPress: () => persistShopping([]) }])} />
+            <Pill label={t("removeChecked")} icon="checkmark-done" onPress={() => persistShopping(shopping.filter(x => !x.done))} />
+            <Pill label={t("clear")} icon="trash-outline" onPress={() => notify(t("clearListQ"), "", [{ text: t("cancel"), style: "cancel" }, { text: t("clear"), style: "destructive", onPress: () => persistShopping([]) }])} />
           </View>}
 
-          <SectionHead title="Cooking preferences" />
+          <SectionHead title={t("language")} />
           <Card>
-            <Row icon="leaf-outline" tint="green" label="Diet" value={diet} onPress={() => open("Default diet", DIETS, diet, setDiet)} chevron />
-            <Row icon="globe-outline" tint="blue" label="Cuisine" value={cuisine} onPress={() => open("Default cuisine", CUISINES, cuisine, setCuisine)} chevron />
-            <Row icon="people-outline" tint="orange" label="Servings" right={<Stepper value={servings} onChange={setServings} />} />
+            <Row icon="language-outline" tint="blue" label={t("language")} value={tr.info.native} onPress={() => askLanguage(lang)} chevron last />
+          </Card>
+          <Text style={s.footnote}>{t("languageNote")}</Text>
+
+          <SectionHead title={t("cookingPrefs")} />
+          <Card>
+            <Row icon="leaf-outline" tint="green" label={t("diet")} value={opt(diet)} onPress={() => open(t("diet"), DIETS, diet, setDiet)} chevron />
+            <Row icon="globe-outline" tint="blue" label={t("cuisine")} value={opt(cuisine)} onPress={() => open(t("cuisine"), CUISINES, cuisine, setCuisine)} chevron />
+            <Row icon="people-outline" tint="orange" label={t("servings")} right={<Stepper value={servings} onChange={setServings} />} />
             <View style={[s.rowInput, s.rowLast]}>
               <TintIcon icon="ban-outline" tint="rose" />
-              <Text style={s.fieldLabel} numberOfLines={1}>Avoid</Text>
-              <TextInput style={s.rowField} value={avoid} onChangeText={setAvoid} placeholder="e.g. peanuts" placeholderTextColor={C.faint} />
+              <Text style={s.fieldLabel} numberOfLines={1}>{t("avoid")}</Text>
+              <TextInput style={s.rowField} value={avoid} onChangeText={setAvoid} placeholder={t("avoidPh")} placeholderTextColor={C.faint} />
             </View>
           </Card>
-          <Button style={{ marginTop: 14 }} kind="secondary" label="Save preferences" onPress={saveProfile} />
+          <Button style={{ marginTop: 14 }} kind="secondary" label={t("savePrefs")} onPress={saveProfile} />
 
+          {showServer && <>
           <SectionHead title="Server" />
           <Card>
             <Row icon="pulse-outline" tint="green" label="Status" right={<View style={s.statusPill}><View style={[s.dot, { backgroundColor: statusColor }]} /><Text style={s.statusText} numberOfLines={1}>{statusText}</Text></View>} />
@@ -541,13 +582,14 @@ export default function App() {
             <Pill label="Reset" icon="arrow-undo-outline" onPress={() => setServerDraft(DEFAULT_API_URL)} />
           </View>
           <Text style={s.footnote}>The hosted server can take up to a minute to wake up after a quiet period.</Text>
+          </>}
 
-          <SectionHead title="About" />
+          <SectionHead title={t("about")} />
           <Card>
-            <Row icon="information-circle-outline" tint="blue" label="Version" value={VERSION} />
-            <Row icon="business-outline" tint="purple" label="Developed by" value="Devqora and team" last />
+            <Row icon="information-circle-outline" tint="blue" label={t("version")} value={VERSION} onPress={() => { const n = versionTaps + 1; setVersionTaps(n); if (n >= 7) setShowServer(true); }} />
+            <Row icon="business-outline" tint="purple" label={t("developedBy")} value={t("devqora")} last />
           </Card>
-          <Text style={s.footnote}>Nutrition values are estimates. Always check ingredients and allergens.</Text>
+          <Text style={s.footnote}>{t("disclaimer")}</Text>
         </>}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -555,9 +597,9 @@ export default function App() {
     {/* floating tab bar */}
     <View style={s.tabWrap} pointerEvents="box-none">
       <View style={s.tabBar}>
-        {([["Home", "Home", "home"], ["Create", "Recipe", "restaurant"], ["Saved", "Saved", "heart"], ["Profile", "Profile", "person"]] as [Tab, string, string][]).map(([t, label, ic]) => {
+        {([["Home", t("tabHome"), "home"], ["Create", t("tabRecipe"), "restaurant"], ["Saved", t("tabSaved"), "heart"], ["Profile", t("tabProfile"), "person"]] as [Tab, string, string][]).map(([t, label, ic]) => {
           const active = tab === t;
-          return <Pressable key={t} onPress={() => { setTab(t); tap(); }} style={[s.tabItem, active && s.tabItemActive]} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={label}>
+          return <Pressable key={t} onPress={() => { setTab(t); tap(); }} style={[s.tabItem, active && s.tabItemActive]} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={t}>
             <View>
               <Ionicons name={(active ? ic : `${ic}-outline`) as IconName} size={22} color={active ? C.brand : C.sub} />
               {t === "Saved" && saved.length > 0 && !active && <View style={s.tabDot} />}
@@ -581,7 +623,7 @@ export default function App() {
           {picker.options.map(o => {
             const on = picker.value === o;
             return <Pressable key={o} style={[s.option, on && s.optionOn]} onPress={() => { picker.onPick(o); tap(); setPicker(null); }}>
-              <Text style={[s.optionText, on && { color: C.brand }]}>{picker.title === "Time" ? timeLabel(o) : o}</Text>
+              <Text style={[s.optionText, on && { color: C.brand }]}>{picker.label ? picker.label(o) : o}</Text>
               {on && <Ionicons name="checkmark-circle" size={22} color={C.brand} />}
             </Pressable>;
           })}
@@ -638,7 +680,7 @@ function ChipRow({ options, value, onChange }: { options: string[]; value: strin
     {options.map(o => {
       const on = o === value;
       return <Pressable key={o} onPress={() => { onChange(o); tap(); }} style={[s.chip, on && s.chipSelected]} accessibilityState={{ selected: on }}>
-        <Text style={[s.chipText, on && s.chipSelectedText]}>{o}</Text>
+        <Text style={[s.chipText, on && s.chipSelectedText]}>{L.opt(o)}</Text>
       </Pressable>;
     })}
   </ScrollView>;
@@ -682,11 +724,11 @@ function RecipeCard({ r, onPress, onLongPress, width }: { r: Recipe; onPress: ()
   return <Pressable onPress={onPress} onLongPress={onLongPress} style={({ pressed }) => [s.rCard, width ? { width } : s.rCardGrid, pressed && { opacity: 0.85 }]}>
     <View style={[s.rArt, { backgroundColor: TINTS[look.tint][0] }]}>
       <Ionicons name={look.icon} size={40} color={TINTS[look.tint][1]} />
-      <View style={s.rBadge}><Ionicons name="time-outline" size={12} color={C.text} /><Text style={s.rBadgeText}>{totalMinutes(r)} min</Text></View>
+      <View style={s.rBadge}><Ionicons name="time-outline" size={12} color={C.text} /><Text style={s.rBadgeText}>{totalMinutes(r)} {L.t("min")}</Text></View>
     </View>
     <View style={{ padding: 12 }}>
       <Text style={s.rTitle} numberOfLines={2}>{r.title}</Text>
-      <Text style={s.rMeta} numberOfLines={1}>{[r.cuisine !== "Any" ? r.cuisine : "", `${r.nutrition.calories} kcal`].filter(Boolean).join(" · ")}</Text>
+      <Text style={s.rMeta} numberOfLines={1}>{[r.cuisine !== "Any" ? r.cuisine : "", `${r.nutrition.calories} ${L.t("kcal")}`].filter(Boolean).join(" · ")}</Text>
     </View>
   </Pressable>;
 }
@@ -699,7 +741,7 @@ function Empty({ icon, title, text, action, onAction }: { icon: IconName; title:
   </View>;
 }
 function Credit() {
-  return <Text style={s.credit}>Developed by Devqora and team</Text>;
+  return <Text style={s.credit}>{L.t("credit")}</Text>;
 }
 
 function RecipeView(p: {
@@ -709,21 +751,26 @@ function RecipeView(p: {
   const { recipe } = p;
   const [section, setSection] = useState("Ingredients");
   const [ticked, setTicked] = useState<number[]>([]);
-  useEffect(() => { setSection("Ingredients"); setTicked([]); }, [recipe.id]);
+  const [imgState, setImgState] = useState<"loading" | "ok" | "failed">("loading");
+  useEffect(() => { setSection("Ingredients"); setTicked([]); setImgState("loading"); }, [recipe.id]);
   const n = recipe.nutrition;
   const haveSet = new Set(p.have);
   const look = recipeLook(recipe);
   const facts: [IconName, Tint, string, string][] = [
-    ["time-outline", "blue", `${totalMinutes(recipe)} min`, "Time"], ["people-outline", "orange", String(recipe.servings), "Serves"],
-    ["speedometer-outline", "purple", recipe.difficulty, "Level"], ["flame-outline", "rose", String(n.calories), "kcal"],
+    ["time-outline", "blue", `${totalMinutes(recipe)} ${L.t("min")}`, L.t("factTime")], ["people-outline", "orange", String(recipe.servings), L.t("factServes")],
+    ["speedometer-outline", "purple", L.opt(recipe.difficulty), L.t("factLevel")], ["flame-outline", "rose", String(n.calories), L.t("kcal")],
   ];
   const macros: [string, string, Tint][] = [
-    ["Calories", `${n.calories}`, "orange"], ["Protein", `${n.proteinGrams} g`, "blue"], ["Carbs", `${n.carbsGrams} g`, "yellow"], ["Fat", `${n.fatGrams} g`, "rose"],
+    [L.t("calories"), `${n.calories}`, "orange"], [L.t("protein"), `${n.proteinGrams} g`, "blue"], [L.t("carbs"), `${n.carbsGrams} g`, "yellow"], [L.t("fat"), `${n.fatGrams} g`, "rose"],
   ];
 
   return <View>
     <View style={[s.hero, { backgroundColor: TINTS[look.tint][0] }]}>
-      <Ionicons name={look.icon} size={92} color={TINTS[look.tint][1]} />
+      {imgState !== "ok" && (imgState === "loading"
+        ? <View style={{ alignItems: "center", gap: 10 }}><Ionicons name={look.icon} size={72} color={TINTS[look.tint][1]} /><ActivityIndicator color={TINTS[look.tint][1]} /></View>
+        : <Ionicons name={look.icon} size={92} color={TINTS[look.tint][1]} />)}
+      {imgState !== "failed" && <Image source={{ uri: dishImageUrl(recipe) }} style={[s.heroImg, imgState !== "ok" && { opacity: 0 }]} resizeMode="cover"
+        onLoad={() => setImgState("ok")} onError={() => setImgState("failed")} accessibilityLabel={recipe.title} />}
       {!!(recipe.cuisine !== "Any" || recipe.mealType) && <View style={s.heroTag}>
         <Text style={s.heroTagText}>{[recipe.cuisine !== "Any" ? recipe.cuisine : "", recipe.mealType].filter(Boolean).join(" · ")}</Text>
       </View>}
@@ -739,7 +786,7 @@ function RecipeView(p: {
     </View>
 
     <View style={s.actionRow}>
-      <Button style={{ flex: 1 }} icon="play" label="Start cooking" onPress={p.onCook} />
+      <Button style={{ flex: 1 }} icon="play" label={L.t("startCooking")} onPress={p.onCook} />
       <Pressable onPress={p.onShop} style={s.roundBtn} accessibilityLabel="Add to shopping list"><Ionicons name="cart-outline" size={22} color={C.text} /></Pressable>
       <Pressable onPress={p.onAnother} disabled={p.loading} style={s.roundBtn} accessibilityLabel="Something else">
         {p.loading ? <ActivityIndicator color={C.brand} /> : <Ionicons name="shuffle" size={22} color={C.text} />}
@@ -747,8 +794,8 @@ function RecipeView(p: {
     </View>
 
     <View style={s.segment}>
-      {["Ingredients", "Method", "Nutrition"].map(v => <Pressable key={v} onPress={() => { setSection(v); tap(); }} style={[s.segItem, section === v && s.segActive]} accessibilityState={{ selected: section === v }}>
-        <Text style={[s.segText, section === v && s.segTextActive]}>{v}</Text>
+      {(["Ingredients", "Method", "Nutrition"] as const).map(v => <Pressable key={v} onPress={() => { setSection(v); tap(); }} style={[s.segItem, section === v && s.segActive]} accessibilityState={{ selected: section === v }}>
+        <Text style={[s.segText, section === v && s.segTextActive]} numberOfLines={1}>{L.t(v === "Ingredients" ? "ingredients" : v === "Method" ? "method" : "nutrition")}</Text>
       </Pressable>)}
     </View>
 
@@ -759,17 +806,17 @@ function RecipeView(p: {
         return <Pressable key={i} style={[s.row, i === recipe.ingredients.length - 1 && s.rowLast]} onPress={() => setTicked(done ? ticked.filter(t => t !== i) : [...ticked, i])}>
           <Check on={done} />
           <Text style={[s.rowLabel, { flex: 1 }, done && s.done]}>{cap(x.name)}</Text>
-          {owned && <View style={s.havePill}><Text style={s.haveText}>You have</Text></View>}
+          {owned && <View style={s.havePill}><Text style={s.haveText}>{L.t("haveIt")}</Text></View>}
           <Text style={s.qty}>{x.quantity}</Text>
         </Pressable>;
       })}</Card>
-      <Text style={s.footnote}>Tick items off as you gather them.</Text>
+      <Text style={s.footnote}>{L.t("tickNote")}</Text>
     </>}
 
     {section === "Method" && <>
       <View style={s.sectionHeadTight}>
-        <Text style={s.muted}>{recipe.steps.length} steps · {totalMinutes(recipe)} min</Text>
-        <Pill label={p.speaking ? "Stop" : "Read aloud"} icon={p.speaking ? "stop" : "volume-high-outline"} strong onPress={p.onSpeak} />
+        <Text style={s.muted}>{L.t("stepsMeta", { n: recipe.steps.length, m: totalMinutes(recipe) })}</Text>
+        <Pill label={p.speaking ? L.t("stop") : L.t("readAloud")} icon={p.speaking ? "stop" : "volume-high-outline"} strong onPress={p.onSpeak} />
       </View>
       {recipe.steps.map((x, i) => <View key={i} style={s.stepCard}>
         <View style={s.stepNum}><Text style={s.stepNumText}>{i + 1}</Text></View>
@@ -784,11 +831,11 @@ function RecipeView(p: {
           <Text style={s.macroLabel}>{k}</Text>
         </View>)}
       </View>
-      <Text style={s.footnote}>Per serving. Estimated by AI, not lab-measured.</Text>
+      <Text style={s.footnote}>{L.t("perServing")}</Text>
     </>}
 
     {recipe.tips.length > 0 && <>
-      <SectionHead title="Chef's tips" />
+      <SectionHead title={L.t("tips")} />
       <Card>{recipe.tips.map((t, i) => <View key={i} style={[s.row, i === recipe.tips.length - 1 && s.rowLast, { alignItems: "flex-start" }]}>
         <TintIcon icon="bulb-outline" tint="yellow" /><Text style={[s.stepText, { flex: 1 }]}>{t}</Text>
       </View>)}</Card>
@@ -802,7 +849,9 @@ function RecipeView(p: {
 
 /** Maps fontWeight to the matching Plus Jakarta Sans file (custom fonts ignore fontWeight on Android). */
 const FONT: Record<string, string> = { "400": "PlusJakartaSans_400Regular", "500": "PlusJakartaSans_500Medium", "600": "PlusJakartaSans_600SemiBold", "700": "PlusJakartaSans_700Bold", "800": "PlusJakartaSans_800ExtraBold" };
-function withFont<T extends Record<string, any>>(styles: T): T {
+function withFont<T extends Record<string, any>>(input: T): T {
+  const styles: any = {};
+  for (const k of Object.keys(input)) styles[k] = { ...input[k] };
   for (const k of Object.keys(styles)) {
     const st = styles[k];
     if (st && typeof st === "object" && "fontSize" in st) { st.fontFamily = FONT[String(st.fontWeight || "400")]; delete st.fontWeight; }
@@ -812,7 +861,7 @@ function withFont<T extends Record<string, any>>(styles: T): T {
 
 const shadow = { shadowColor: "#0F172A", shadowOpacity: 0.07, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 3 };
 const shadowSm = { shadowColor: "#0F172A", shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 };
-const s = StyleSheet.create(withFont({
+const base = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   content: { paddingHorizontal: 20, paddingTop: Platform.OS === "android" ? 52 : 64, paddingBottom: 130 },
 
@@ -820,6 +869,8 @@ const s = StyleSheet.create(withFont({
   hello: { fontSize: 15, color: C.sub, fontWeight: "500" },
   homeTitle: { fontSize: 28, lineHeight: 35, fontWeight: "800", color: C.text, letterSpacing: -0.6, marginTop: 4 },
   headAvatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.brand, alignItems: "center", justifyContent: "center", alignSelf: "flex-start" },
+  langBtn: { flexDirection: "row", alignItems: "center", gap: 5, height: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: C.card, alignSelf: "flex-start", marginTop: 3 },
+  langBtnText: { fontSize: 13, fontWeight: "700", color: C.text },
   headAvatarText: { color: "#fff", fontSize: 18, fontWeight: "700" },
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16, minHeight: 44 },
   pageTitle: { fontSize: 28, fontWeight: "800", color: C.text, letterSpacing: -0.6 },
@@ -873,7 +924,7 @@ const s = StyleSheet.create(withFont({
   rowLabel: { fontSize: 15.5, color: C.text, fontWeight: "500" },
   rowValue: { fontSize: 14.5, color: C.sub, maxWidth: "50%", fontWeight: "500" },
   rowInput: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 58, paddingLeft: 16, borderBottomWidth: 1, borderBottomColor: C.lineSoft },
-  fieldLabel: { fontSize: 15.5, color: C.text, width: 88, fontWeight: "500" },
+  fieldLabel: { fontSize: 15.5, color: C.text, minWidth: 88, maxWidth: 150, fontWeight: "500" },
   rowField: { flex: 1, fontSize: 15, color: C.text, textAlign: "right", paddingRight: 16, paddingVertical: 12 },
   tintIcon: { width: 34, height: 34, borderRadius: 11, alignItems: "center", justifyContent: "center" },
   done: { color: C.faint, textDecorationLine: "line-through" },
@@ -904,7 +955,8 @@ const s = StyleSheet.create(withFont({
   rMeta: { fontSize: 12.5, color: C.sub, marginTop: 4, fontWeight: "500" },
   grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 14, marginTop: 18 },
 
-  hero: { height: 190, borderRadius: 28, alignItems: "center", justifyContent: "center" },
+  hero: { height: 220, borderRadius: 28, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  heroImg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, width: "100%", height: "100%" },
   heroTag: { position: "absolute", left: 14, bottom: 14, backgroundColor: "rgba(22,27,36,0.9)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   heroTagText: { fontSize: 12.5, fontWeight: "700", color: C.text },
   recipeTitle: { fontSize: 26, lineHeight: 32, fontWeight: "800", color: C.text, marginTop: 18, letterSpacing: -0.5 },
@@ -978,4 +1030,9 @@ const s = StyleSheet.create(withFont({
   cookRecipe: { fontSize: 14, color: C.sub, marginTop: 24, fontWeight: "500" },
   cookFooter: { flexDirection: "row", gap: 12, padding: 20, paddingBottom: Platform.OS === "ios" ? 36 : 24, alignItems: "center" },
   cookBack: { width: 58, height: 58, borderRadius: 29, backgroundColor: C.card, alignItems: "center", justifyContent: "center", ...shadowSm },
-}));
+});
+// English uses Plus Jakarta Sans; other languages use the phone's own font, which has their scripts.
+const sFont = withFont(base);
+const sSystem = base;
+let s = sFont;
+

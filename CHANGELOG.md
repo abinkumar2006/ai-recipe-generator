@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.1.0 — languages and dish pictures
+- App in 8 languages: English, Hindi, Tamil, Malayalam, Telugu, Kannada, Bengali, Marathi. Pick on first launch, from the language button on Home, or in Profile.
+- Recipes are written by the AI in the chosen language, and read-aloud uses that language's voice.
+- Each recipe shows a picture of the dish (generated free by Pollinations, no key needed; falls back to an icon).
+- Server settings removed from Profile (the hosted server is built in). Tap Version 7 times to show them for testing.
+
 ## 4.0.0 — modern dark UI
 - Chosen by Devqora from three style options: modern dark (charcoal, bright green accent).
 - Plus Jakarta Sans font, rounded cards, pill chips, floating tab bar, "Scan your fridge" card, horizontal cuisine and meal chips.
