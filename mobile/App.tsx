@@ -558,7 +558,7 @@ export default function App() {
           <ChipRow options={MEALS} value={meal} onChange={setMeal} />
 
           <View style={s.scanCard}>
-            <Image source={PHOTO.veg} style={StyleSheet.absoluteFill} resizeMode="cover" />
+            <Image source={PHOTO.veg} style={s.heroImg} resizeMode="cover" />
             <LinearGradient pointerEvents="none" colors={["rgba(8,8,12,0.92)", "rgba(8,8,12,0.7)", "rgba(8,8,12,0.1)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
             <View style={{ width: "68%" }}>
               <Text style={s.scanTitle}>{t("scanTitle")}</Text>
@@ -816,7 +816,7 @@ function Stepper({ value, onChange }: { value: number; onChange: (v: number) => 
 function RecipeCard({ r, onPress, onHeart }: { r: Recipe; onPress: () => void; onHeart?: () => void }) {
   const look = recipeLook(r);
   return <Pressable onPress={onPress} onLongPress={onHeart} style={({ pressed }) => [s.rCard, pressed && { opacity: 0.9 }]}>
-    <Image source={PHOTO[look.art]} style={StyleSheet.absoluteFill} resizeMode="cover" />
+    <Image source={PHOTO[look.art]} style={s.heroImg} resizeMode="cover" />
     <LinearGradient pointerEvents="none" colors={["rgba(0,0,0,0.05)", "rgba(0,0,0,0.25)", "rgba(0,0,0,0.85)"]} locations={[0, 0.4, 1]} style={StyleSheet.absoluteFill} />
     <View style={{ flex: 1 }} />
     <Text style={s.rTitle} numberOfLines={2}>{r.title}</Text>
