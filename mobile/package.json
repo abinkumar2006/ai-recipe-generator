@@ -1,6 +1,6 @@
 {
   "name": "ai-recipe-generator-mobile",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
