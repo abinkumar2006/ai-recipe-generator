@@ -2,7 +2,7 @@
   "expo": {
     "name": "AI Recipe Generator",
     "slug": "ai-recipe-generator",
-    "version": "4.1.0",
+    "version": "5.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.abinkumar.airecipegenerator",
-      "versionCode": 7,
+      "versionCode": 8,
       "adaptiveIcon": {
         "backgroundColor": "#0B0E14",
         "foregroundImage": "./assets/android-icon-foreground.png",

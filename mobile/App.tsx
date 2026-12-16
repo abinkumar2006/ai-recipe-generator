@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import type { ScrollViewInstance } from "react-native";
+import type { ScrollViewInstance, TextInputInstance } from "react-native";
 import {
   ActivityIndicator, Alert, BackHandler, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share,
   StatusBar, StyleSheet, Text, TextInput, View,
@@ -9,6 +9,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as Speech from "expo-speech";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { translator, LANGS, type LangCode } from "./i18n";
 import { useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from "@expo-google-fonts/plus-jakarta-sans";
 
@@ -17,7 +18,7 @@ const HOSTED_API_URL = "https://ai-recipe-generator-ig3r.onrender.com";
 const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL
   || (Platform.OS === "web" && typeof window !== "undefined" && /^https?:/.test(window.location.origin) ? window.location.origin : HOSTED_API_URL);
 const REQUEST_TIMEOUT_MS = 90_000;
-const VERSION = "4.1.0";
+const VERSION = "5.0.0";
 
 type AlertButton = { text: string; onPress?: () => void; style?: "default" | "cancel" | "destructive" };
 /** Alert.alert does nothing on react-native-web, so fall back to the browser's dialogs there. */
@@ -52,9 +53,26 @@ let L = translator("en");
 
 /* ---------- design tokens ---------- */
 const C = {
-  bg: "#0B0E14", card: "#161B24", text: "#F1F5F9", sub: "#94A3B8", faint: "#5F6B7D", ink: "#1E2633",
-  line: "#2A3140", lineSoft: "#1E2430", fill: "#1E2430", brand: "#22B36B", brandDark: "#7BE3AE", brandSoft: "#14301F",
-  ok: "#22B36B", rose: "#F0607A", warnBg: "#2E2610", warnText: "#F5D27A",
+  bg: "#08080C", card: "#17171F", text: "#FFFFFF", sub: "#A3A3B8", faint: "#6A6A80", ink: "#0B0B10",
+  line: "#2B2B38", lineSoft: "#20202A", fill: "#20202A", brand: "#7C5CFA", brandDark: "#C9BBFF", brandSoft: "#271F4D",
+  ok: "#3DD68C", rose: "#FF6B8A", warnBg: "#2E2610", warnText: "#F5D27A", dark: "#121218",
+};
+/** Pastel card colours from the reference design; dark text sits on them. */
+const PASTELS = ["#CFC2FF", "#FFD3B5", "#E5F6A8", "#C2ECD8", "#FFE79C", "#F8C9DD"];
+const ART = {
+  chef: require("./assets/art/chef.png"), tomato: require("./assets/art/tomato.png"), herb: require("./assets/art/herb.png"),
+  leafy: require("./assets/art/leafy.png"), salad: require("./assets/art/salad.png"), pizza: require("./assets/art/pizza.png"),
+  curry: require("./assets/art/curry.png"), rice: require("./assets/art/rice.png"), takeout: require("./assets/art/takeout.png"),
+  taco: require("./assets/art/taco.png"), ramen: require("./assets/art/ramen.png"), plate: require("./assets/art/plate.png"),
+  camera: require("./assets/art/camera.png"), sparkles: require("./assets/art/sparkles.png"), cake: require("./assets/art/cake.png"),
+  coffee: require("./assets/art/coffee.png"), shrimp: require("./assets/art/shrimp.png"), egg: require("./assets/art/egg.png"),
+  burger: require("./assets/art/burger.png"), pan: require("./assets/art/pan.png"), pancakes: require("./assets/art/pancakes.png"),
+  cooking: require("./assets/art/cooking.png"), pot: require("./assets/art/pot.png"), onion: require("./assets/art/onion.png"),
+  carrot: require("./assets/art/carrot.png"),
+};
+type Art = keyof typeof ART;
+const CUISINE_ART: Record<string, Art> = {
+  Any: "plate", Indian: "curry", "South Indian": "rice", Italian: "pizza", Chinese: "takeout", Mexican: "taco", Thai: "ramen", Mediterranean: "salad",
 };
 
 const KEYS = {
@@ -64,6 +82,7 @@ const KEYS = {
   history: "ai-recipe-generator-history-v1",
   server: "ai-recipe-generator-server-v1",
   lang: "ai-recipe-generator-lang-v1",
+  onboarded: "ai-recipe-generator-onboarded-v1",
 };
 const CUISINES = ["Any", "Indian", "South Indian", "Italian", "Chinese", "Mexican", "Thai", "Mediterranean"];
 const MEALS = ["Breakfast", "Lunch", "Dinner", "Snack", "Dessert"];
@@ -141,6 +160,10 @@ export default function App() {
   const [lang, setLang] = useState<LangCode>("en");
   const [showServer, setShowServer] = useState(false);
   const [versionTaps, setVersionTaps] = useState(0);
+  const [onboarded, setOnboarded] = useState<boolean | null>(null);
+  const [needLang, setNeedLang] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const inputRef = useRef<TextInputInstance>(null);
   const tr = useMemo(() => translator(lang), [lang]);
   L = tr; s = lang === "en" ? sFont : sSystem;
   const { t, opt } = tr;
@@ -195,8 +218,12 @@ export default function App() {
 
   async function loadData() {
     try {
-      const [s, p, sh, h, sv, lg] = await Promise.all([KEYS.saved, KEYS.prefs, KEYS.shopping, KEYS.history, KEYS.server, KEYS.lang].map(k => AsyncStorage.getItem(k)));
-      if (lg && LANGS.some(l => l.code === lg)) setLang(lg as LangCode); else askLanguage("en");
+      const [s, p, sh, h, sv, lg, ob] = await Promise.all([KEYS.saved, KEYS.prefs, KEYS.shopping, KEYS.history, KEYS.server, KEYS.lang, KEYS.onboarded].map(k => AsyncStorage.getItem(k)));
+      // People updating from an older version have already picked a language, so they skip the welcome screen.
+      const seen = !!ob || !!lg;
+      setOnboarded(seen);
+      if (lg && LANGS.some(l => l.code === lg)) setLang(lg as LangCode);
+      else if (seen) askLanguage("en"); else setNeedLang(true);
       if (s) setSaved(JSON.parse(s).map(normalize));
       if (h) setHistory(JSON.parse(h).map(normalize));
       if (sh) {
@@ -216,7 +243,11 @@ export default function App() {
         setServerUrl(url); setServerDraft(url);
         if (v.token) setAppToken(v.token);
       }
-    } catch { /* first launch or corrupt storage: keep defaults */ }
+    } catch { /* first launch or corrupt storage: keep defaults */ setOnboarded(o => o ?? false); }
+  }
+  function finishOnboarding() {
+    tap(); setOnboarded(true); AsyncStorage.setItem(KEYS.onboarded, "1").catch(() => {});
+    if (needLang) { setNeedLang(false); askLanguage(lang); }
   }
 
   const store = (key: string, value: unknown) => AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
@@ -351,7 +382,36 @@ export default function App() {
   const suggestions = tr.suggestions.filter(x => !items.includes(x.toLowerCase())).slice(0, 6);
   const open = (title: string, options: string[], value: string, onPick: (v: string) => void, label: (v: string) => string = opt) => setPicker({ title, options, value, onPick, label });
 
-  if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
+  if (!fontsLoaded || onboarded === null) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
+
+  /* ---------- welcome screen (first launch) ---------- */
+  if (!onboarded) {
+    return <View style={s.onRoot}>
+      <StatusBar barStyle="light-content" />
+      <LinearGradient colors={["#7A55F0", "#3B2386", "#0E0A1C", "#000000"]} locations={[0, 0.32, 0.62, 0.85]} style={StyleSheet.absoluteFill} />
+      <View style={s.onArt}>
+        <View style={s.onGlow} />
+        <Image source={ART.chef} style={s.onChef} resizeMode="contain" />
+        <Image source={ART.tomato} style={[s.onFloat, { width: 54, height: 54, top: "12%", right: "12%", transform: [{ rotate: "14deg" }] }]} />
+        <Image source={ART.herb} style={[s.onFloat, { width: 46, height: 46, top: "26%", left: "8%", transform: [{ rotate: "-24deg" }] }]} />
+        <Image source={ART.carrot} style={[s.onFloat, { width: 40, height: 40, top: "6%", left: "22%", transform: [{ rotate: "30deg" }] }]} />
+        <Image source={ART.pot} style={[s.onFloat, { width: 96, height: 96, bottom: "4%", right: "10%" }]} />
+        <Image source={ART.onion} style={[s.onFloat, { width: 42, height: 42, bottom: "8%", left: "12%", transform: [{ rotate: "-10deg" }] }]} />
+      </View>
+      <View style={s.onBottom}>
+        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 12 }}>
+          <Text style={s.onTitle}>{t("onTitle")}</Text>
+          <View style={s.onTile}><Image source={ART.salad} style={{ width: 86, height: 86 }} /></View>
+        </View>
+        <Text style={s.onText}>{t("onText")}</Text>
+        <Pressable onPress={finishOnboarding} style={({ pressed }) => [s.onBtn, pressed && { opacity: 0.85 }]} accessibilityRole="button">
+          <View style={s.onBtnIcon}><Ionicons name="restaurant" size={20} color="#fff" /></View>
+          <Text style={s.onBtnText}>{t("getStarted")}</Text>
+          <Text style={s.onBtnArrows}>›››</Text>
+        </Pressable>
+      </View>
+    </View>;
+  }
 
   /* ---------- cooking mode ---------- */
   if (recipe && cookStep !== null) {
@@ -392,20 +452,25 @@ export default function App() {
     <StatusBar barStyle="light-content" />
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView ref={scrollRef} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <LinearGradient pointerEvents="none" colors={["#4A2DB0", "rgba(40,22,100,0.55)", "rgba(8,8,12,0)"]} locations={[0, 0.45, 1]} style={s.topGlow} />
 
         {tab === "Home"
-          ? <View style={s.homeHead}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.hello}>{firstName ? `${greeting}, ${firstName}` : greeting}</Text>
-                <Text style={s.homeTitle}>{t("homeTitle")}</Text>
-              </View>
-              <Pressable onPress={() => askLanguage(lang)} style={s.langBtn} accessibilityLabel="Language">
-                <Ionicons name="language" size={18} color={C.text} /><Text style={s.langBtnText}>{tr.info.code.toUpperCase()}</Text>
-              </Pressable>
+          ? <>
+            <View style={s.homeHead}>
               <Pressable onPress={() => setTab("Profile")} style={s.headAvatar} accessibilityLabel="Profile">
                 <Text style={s.headAvatarText}>{(profileName.trim()[0] || "C").toUpperCase()}</Text>
               </Pressable>
+              <View style={{ flex: 1 }}>
+                <Text style={s.hello}>{firstName ? t("hello") : greeting}</Text>
+                <Text style={s.helloName} numberOfLines={1}>{firstName || profileName.trim() || "Home Cook"}</Text>
+              </View>
+              <Pressable onPress={() => askLanguage(lang)} style={s.langBtn} accessibilityLabel="Language">
+                <Ionicons name="language" size={18} color={C.text} />
+                <View style={s.langBadge}><Text style={s.langBadgeText}>{tr.info.code.toUpperCase()}</Text></View>
+              </Pressable>
             </View>
+            <Text style={s.homeTitle}>{t("homeTitle")}</Text>
+          </>
           : <View style={s.titleRow}>
               <Text style={s.pageTitle}>{titles[tab]}</Text>
               {tab === "Create" && recipe && <View style={s.headerActions}>
@@ -421,52 +486,21 @@ export default function App() {
         </Pressable>}
 
         {tab === "Home" && <>
-          <View style={s.searchPill}>
-            <Ionicons name="search" size={20} color={C.sub} />
-            <TextInput style={s.searchInput} value={draft} onChangeText={setDraft} onSubmitEditing={() => addItems(draft)}
-              placeholder={t("addPlaceholder")} placeholderTextColor={C.faint} returnKeyType="done" blurOnSubmit={false} />
-            <Pressable onPress={() => addItems(draft)} disabled={!draft.trim()} style={[s.addBtn, !draft.trim() && { opacity: 0.35 }]} accessibilityLabel="Add ingredient">
-              <Ionicons name="add" size={22} color="#fff" />
+          <View style={s.searchRow}>
+            <View style={s.searchPill}>
+              <Ionicons name="search" size={19} color={C.sub} />
+              <TextInput ref={inputRef} style={s.searchInput} value={draft} onChangeText={setDraft} onSubmitEditing={() => addItems(draft)}
+                placeholder={t("addPlaceholder")} placeholderTextColor={C.faint} returnKeyType="done" blurOnSubmit={false} />
+              {!!draft.trim() && <Pressable onPress={() => addItems(draft)} style={s.addBtn} accessibilityLabel="Add ingredient">
+                <Ionicons name="add" size={20} color="#fff" />
+              </Pressable>}
+            </View>
+            <Pressable onPress={() => { setShowFilters(!showFilters); tap(); }} style={[s.filterBtn, showFilters && { backgroundColor: "#fff" }]} accessibilityLabel={t("filters")}>
+              <Ionicons name="options-outline" size={22} color={showFilters ? C.brand : "#fff"} />
             </Pressable>
           </View>
 
-          <SectionHead title={t("yourIngredients")} count={items.length} action={items.length ? t("clearAll") : undefined} onAction={() => setItems([])} />
-          {items.length > 0
-            ? <View style={s.chips}>
-                {items.map(x => <Pressable key={x} onPress={() => removeItem(x)} style={s.chipOn} accessibilityLabel={`Remove ${x}`}>
-                  <Text style={s.chipOnText}>{cap(x)}</Text><Ionicons name="close-circle" size={16} color={C.brand} />
-                </Pressable>)}
-              </View>
-            : <Text style={s.muted}>{t("noIngredients")}</Text>}
-          {suggestions.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.hScroll} contentContainerStyle={s.hRow}>
-            {suggestions.map(x => <Pressable key={x} onPress={() => addItems(x)} style={s.chipAdd}>
-              <Ionicons name="add" size={15} color={C.sub} /><Text style={s.chipAddText}>{cap(x)}</Text>
-            </Pressable>)}
-          </ScrollView>}
-
-          <View style={s.scanCard}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.scanTitle}>{t("scanTitle")}</Text>
-              <Text style={s.scanText}>{t("scanText")}</Text>
-              <View style={s.scanBtns}>
-                <Pressable onPress={() => detectIngredients("camera")} disabled={detecting} style={s.scanBtn}>
-                  <Ionicons name="camera" size={16} color="#fff" /><Text style={s.scanBtnText}>{detecting ? t("reading") : t("camera")}</Text>
-                </Pressable>
-                <Pressable onPress={() => detectIngredients("library")} disabled={detecting} style={[s.scanBtn, s.scanBtnGhost]}>
-                  <Ionicons name="images-outline" size={16} color="#fff" /><Text style={[s.scanBtnText, { color: "#fff" }]}>{t("gallery")}</Text>
-                </Pressable>
-              </View>
-            </View>
-            <View style={s.scanArt}>{detecting ? <ActivityIndicator color="#fff" /> : <Ionicons name="scan" size={40} color="#fff" />}</View>
-          </View>
-
-          <SectionHead title={t("cuisine")} />
-          <ChipRow options={CUISINES} value={cuisine} onChange={setCuisine} />
-          <SectionHead title={t("meal")} />
-          <ChipRow options={MEALS} value={meal} onChange={setMeal} />
-
-          <SectionHead title={t("moreOptions")} />
-          <Card>
+          {showFilters && <Card style={{ marginTop: 14 }}>
             <Row icon="leaf-outline" tint="green" label={t("diet")} value={opt(diet)} onPress={() => open(t("diet"), DIETS, diet, setDiet)} chevron />
             <Row icon="speedometer-outline" tint="purple" label={t("difficulty")} value={opt(level)} onPress={() => open(t("difficulty"), LEVELS, level, setLevel)} chevron />
             <Row icon="time-outline" tint="blue" label={t("time")} value={timeLabel(maxTime)} onPress={() => open(t("time"), TIMES, maxTime, setMaxTime, timeLabel)} chevron />
@@ -476,22 +510,74 @@ export default function App() {
               <Text style={s.fieldLabel} numberOfLines={1}>{t("avoid")}</Text>
               <TextInput style={s.rowField} value={avoid} onChangeText={setAvoid} placeholder={t("avoidPh")} placeholderTextColor={C.faint} />
             </View>
-          </Card>
+          </Card>}
 
-          <Button style={{ marginTop: 24 }} icon="arrow-forward" label={loading ? t("finding") : t("findRecipe")} loading={loading}
-            disabled={!items.length} onPress={() => generate(false)} />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[s.hScroll, { marginTop: 22 }]} contentContainerStyle={{ gap: 14, paddingHorizontal: 20 }}>
+            {CUISINES.map((c, i) => {
+              const on = c === cuisine;
+              return <Pressable key={c} onPress={() => { setCuisine(c); tap(); }} style={s.cat} accessibilityState={{ selected: on }} accessibilityLabel={opt(c)}>
+                <View style={[s.catCircle, { backgroundColor: PASTELS[i % PASTELS.length] }, on && s.catCircleOn]}>
+                  <Image source={ART[CUISINE_ART[c] || "plate"]} style={{ width: 40, height: 40 }} />
+                </View>
+                <Text style={[s.catText, on && { color: C.text, fontWeight: "700" }]} numberOfLines={1}>{opt(c)}</Text>
+              </Pressable>;
+            })}
+          </ScrollView>
+
+          <LinearGradient colors={["#C9B6FF", "#E8DDF6", "#F7E27E", "#F4D63E"]} locations={[0, 0.38, 0.82, 1]} style={s.aiCard}>
+            <View style={s.aiHead}>
+              <View style={s.aiIcon}><Image source={ART.sparkles} style={{ width: 28, height: 28 }} /></View>
+              <Text style={s.aiTitle}>{t("aiCardTitle")}</Text>
+            </View>
+            <View style={s.aiBox}>
+              {items.map(x => <Pressable key={x} onPress={() => removeItem(x)} style={s.aiChip} accessibilityLabel={`Remove ${x}`}>
+                <Text style={s.aiChipText}>{cap(x)}</Text><Ionicons name="close" size={15} color={C.ink} />
+              </Pressable>)}
+              <Pressable onPress={() => inputRef.current?.focus()} style={s.aiChip}>
+                <Ionicons name="add" size={16} color={C.ink} /><Text style={s.aiChipText}>{t("addIngredients")}</Text>
+              </Pressable>
+            </View>
+            {suggestions.length > 0 && <View style={s.aiSugg}>
+              <Text style={s.aiSuggLabel}>{t("quickAdd")}</Text>
+              {suggestions.slice(0, 4).map(x => <Pressable key={x} onPress={() => addItems(x)} style={s.aiSuggChip}>
+                <Text style={s.aiSuggText}>+ {cap(x)}</Text>
+              </Pressable>)}
+            </View>}
+            <Pressable onPress={() => generate(false)} disabled={loading || !items.length}
+              style={({ pressed }) => [s.genBtn, (pressed || loading) && { opacity: 0.85 }, !items.length && { opacity: 0.5 }]}>
+              {loading ? <ActivityIndicator color="#fff" /> : <Ionicons name="sparkles" size={18} color="#fff" />}
+              <Text style={s.genText}>{loading ? t("finding") : t("generate")}</Text>
+            </Pressable>
+          </LinearGradient>
+
+          <SectionHead title={t("meal")} />
+          <ChipRow options={MEALS} value={meal} onChange={setMeal} />
+
+          <LinearGradient colors={["#FFEFC2", "#FBDB8A"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.scanCard}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.scanKicker}>{t("scanText")}</Text>
+              <Text style={s.scanTitle}>{t("scanTitle")}</Text>
+              <View style={s.scanBtns}>
+                <Pressable onPress={() => detectIngredients("camera")} disabled={detecting} style={s.scanBtn}>
+                  <Ionicons name="camera" size={15} color="#fff" /><Text style={s.scanBtnText}>{detecting ? t("reading") : t("camera")}</Text>
+                </Pressable>
+                <Pressable onPress={() => detectIngredients("library")} disabled={detecting} style={[s.scanBtn, s.scanBtnGhost]}>
+                  <Ionicons name="images-outline" size={15} color={C.ink} /><Text style={[s.scanBtnText, { color: C.ink }]}>{t("gallery")}</Text>
+                </Pressable>
+              </View>
+            </View>
+            {detecting ? <ActivityIndicator color={C.ink} style={{ width: 92 }} /> : <Image source={ART.camera} style={{ width: 92, height: 92 }} />}
+          </LinearGradient>
 
           {history.length > 0 && <>
             <SectionHead title={t("recent")} />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.hScroll} contentContainerStyle={[s.hRow, { gap: 14 }]}>
-              {history.slice(0, 8).map(r => <RecipeCard key={r.id} r={r} width={210} onPress={() => { setRecipe(r); setTab("Create"); }} />)}
-            </ScrollView>
+            {history.slice(0, 5).map(r => <HistoryRow key={r.id} r={r} onPress={() => { setRecipe(r); setTab("Create"); }} />)}
           </>}
           <Credit />
         </>}
 
         {tab === "Create" && <>{loading && !recipe
-          ? <View style={s.loadingBox}><ActivityIndicator size="large" color={C.brand} /><Text style={s.loadingText}>{t("loadingText")}</Text></View>
+          ? <View style={s.loadingBox}><View style={s.loadingArt}><Image source={ART.chef} style={{ width: 120, height: 120 }} /></View><ActivityIndicator size="large" color={C.brand} /><Text style={s.loadingText}>{t("loadingText")}</Text></View>
           : recipe
             ? <RecipeView recipe={recipe} loading={loading} speaking={speaking} have={items}
                 onShop={() => addToShopping(recipe)} onAnother={() => generate(true)} onCook={() => { tap(); setCookStep(0); }}
@@ -508,7 +594,7 @@ export default function App() {
           {saved.length === 0
             ? <Empty icon="heart-outline" title={t("noSavedTitle")} text={t("noSavedText")} />
             : filteredSaved.length === 0 ? <Text style={s.muted}>{t("noResults", { q: search })}</Text>
-            : <View style={s.grid}>{filteredSaved.map(r => <RecipeCard key={r.id} r={r} onPress={() => { setRecipe(r); setTab("Create"); }} onLongPress={() => deleteSaved(r)} />)}</View>}
+            : <View style={s.grid}>{filteredSaved.map((r, i) => <RecipeCard key={r.id} r={r} index={i} onPress={() => { setRecipe(r); setTab("Create"); }} onHeart={() => deleteSaved(r)} />)}</View>}
           {saved.length > 0 && <Text style={s.footnote}>{t("holdToRemove")}</Text>}
         </>}
 
@@ -597,14 +683,13 @@ export default function App() {
     {/* floating tab bar */}
     <View style={s.tabWrap} pointerEvents="box-none">
       <View style={s.tabBar}>
-        {([["Home", t("tabHome"), "home"], ["Create", t("tabRecipe"), "restaurant"], ["Saved", t("tabSaved"), "heart"], ["Profile", t("tabProfile"), "person"]] as [Tab, string, string][]).map(([t, label, ic]) => {
+        {([["Home", t("tabHome"), "home"], ["Create", t("tabRecipe"), "sparkles"], ["Saved", t("tabSaved"), "heart"], ["Profile", t("tabProfile"), "person"]] as [Tab, string, string][]).map(([t, label, ic]) => {
           const active = tab === t;
-          return <Pressable key={t} onPress={() => { setTab(t); tap(); }} style={[s.tabItem, active && s.tabItemActive]} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={t}>
+          return <Pressable key={t} onPress={() => { setTab(t); tap(); }} style={[s.tabItem, active && s.tabItemActive]} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={label}>
             <View>
-              <Ionicons name={(active ? ic : `${ic}-outline`) as IconName} size={22} color={active ? C.brand : C.sub} />
+              <Ionicons name={(active ? ic : `${ic}-outline`) as IconName} size={23} color={active ? C.ink : "#C9C9D6"} />
               {t === "Saved" && saved.length > 0 && !active && <View style={s.tabDot} />}
             </View>
-            {active && <Text style={s.tabLabel}>{label}</Text>}
           </Pressable>;
         })}
       </View>
@@ -640,19 +725,22 @@ const TINTS = {
 } as const;
 type Tint = keyof typeof TINTS;
 const TINT_ORDER: Tint[] = ["orange", "green", "blue", "purple", "rose", "yellow"];
-function recipeLook(r: Recipe): { tint: Tint; icon: IconName } {
+function recipeLook(r: Recipe): { tint: Tint; icon: IconName; art: Art; pastel: string } {
   const key = `${r.cuisine}${r.title}`;
   let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const t = `${r.mealType} ${r.title} ${r.cuisine}`.toLowerCase();
-  const icon: IconName = /dessert|cake|sweet|kheer|halwa|ice/.test(t) ? "ice-cream-outline"
-    : /breakfast|coffee|tea|pancake|toast/.test(t) ? "cafe-outline"
-    : /pizza|italian|pasta/.test(t) ? "pizza-outline"
-    : /fish|prawn|seafood/.test(t) ? "fish-outline"
-    : /egg|omelette/.test(t) ? "egg-outline"
-    : /snack|burger|sandwich/.test(t) ? "fast-food-outline"
-    : /salad|veg|spinach/.test(t) ? "leaf-outline"
-    : "restaurant-outline";
-  return { tint: TINT_ORDER[h % TINT_ORDER.length], icon };
+  const [icon, art]: [IconName, Art] = /dessert|cake|sweet|kheer|halwa|\bice\b/.test(t) ? ["ice-cream-outline", "cake"]
+    : /breakfast|coffee|tea|pancake|toast|dosa|idli/.test(t) ? ["cafe-outline", "pancakes"]
+    : /pizza|italian|pasta/.test(t) ? ["pizza-outline", "pizza"]
+    : /fish|prawn|shrimp|seafood/.test(t) ? ["fish-outline", "shrimp"]
+    : /egg|omelette/.test(t) ? ["egg-outline", "egg"]
+    : /snack|burger|sandwich/.test(t) ? ["fast-food-outline", "burger"]
+    : /salad|spinach/.test(t) ? ["leaf-outline", "salad"]
+    : /noodle|ramen|thai/.test(t) ? ["restaurant-outline", "ramen"]
+    : /rice|biryani|pulao/.test(t) ? ["restaurant-outline", "rice"]
+    : /curry|masala|dal|indian/.test(t) ? ["restaurant-outline", "curry"]
+    : ["restaurant-outline", "pan"];
+  return { tint: TINT_ORDER[h % TINT_ORDER.length], icon, art, pastel: PASTELS[h % PASTELS.length] };
 }
 
 function Card({ children, style }: { children: React.ReactNode; style?: object }) { return <View style={[s.card, style]}>{children}</View>; }
@@ -719,17 +807,30 @@ function Stepper({ value, onChange }: { value: number; onChange: (v: number) => 
       <Ionicons name="add" size={18} color={value >= 12 ? C.faint : C.text} /></Pressable>
   </View>;
 }
-function RecipeCard({ r, onPress, onLongPress, width }: { r: Recipe; onPress: () => void; onLongPress?: () => void; width?: number }) {
+function RecipeCard({ r, onPress, onHeart, index = 0 }: { r: Recipe; onPress: () => void; onHeart?: () => void; index?: number }) {
   const look = recipeLook(r);
-  return <Pressable onPress={onPress} onLongPress={onLongPress} style={({ pressed }) => [s.rCard, width ? { width } : s.rCardGrid, pressed && { opacity: 0.85 }]}>
-    <View style={[s.rArt, { backgroundColor: TINTS[look.tint][0] }]}>
-      <Ionicons name={look.icon} size={40} color={TINTS[look.tint][1]} />
-      <View style={s.rBadge}><Ionicons name="time-outline" size={12} color={C.text} /><Text style={s.rBadgeText}>{totalMinutes(r)} {L.t("min")}</Text></View>
+  return <Pressable onPress={onPress} onLongPress={onHeart} style={({ pressed }) => [s.rCard, { backgroundColor: PASTELS[index % PASTELS.length] }, pressed && { opacity: 0.9 }]}>
+    <Image source={ART[look.art]} style={s.rArtImg} />
+    <Text style={s.rTitle} numberOfLines={3}>{r.title}</Text>
+    <View style={s.rTime}><Ionicons name="time" size={15} color={C.ink} /><Text style={s.rTimeText}>{totalMinutes(r)} {L.t("min")}</Text></View>
+    <View style={{ flex: 1 }} />
+    <View style={s.rSee}><Text style={s.rSeeText}>{L.t("seeRecipe")}</Text><View style={s.rSeeIcon}><Ionicons name="arrow-forward" size={16} color="#fff" /></View></View>
+    {onHeart && <Pressable onPress={onHeart} style={s.rHeart} hitSlop={6} accessibilityLabel="Remove from saved"><Ionicons name="heart" size={18} color={C.ink} /></Pressable>}
+  </Pressable>;
+}
+function HistoryRow({ r, onPress }: { r: Recipe; onPress: () => void }) {
+  const look = recipeLook(r);
+  return <Pressable onPress={onPress} style={({ pressed }) => [s.hist, pressed && { opacity: 0.85 }]}>
+    <View style={[s.histArt, { backgroundColor: look.pastel }]}><Image source={ART[look.art]} style={{ width: 40, height: 40 }} /></View>
+    <View style={{ flex: 1 }}>
+      <Text style={s.histTitle} numberOfLines={1}>{r.title}</Text>
+      <View style={s.histMeta}>
+        <Ionicons name="flame" size={14} color="#FF8A3D" /><Text style={s.histMetaText}>{r.nutrition.calories} {L.t("kcal")}</Text>
+        <Ionicons name="time" size={14} color={C.sub} /><Text style={s.histMetaText}>{totalMinutes(r)} {L.t("min")}</Text>
+        <Ionicons name="grid" size={13} color={C.sub} /><Text style={s.histMetaText}>{r.ingredients.length} {L.t("ingShort")}</Text>
+      </View>
     </View>
-    <View style={{ padding: 12 }}>
-      <Text style={s.rTitle} numberOfLines={2}>{r.title}</Text>
-      <Text style={s.rMeta} numberOfLines={1}>{[r.cuisine !== "Any" ? r.cuisine : "", `${r.nutrition.calories} ${L.t("kcal")}`].filter(Boolean).join(" · ")}</Text>
-    </View>
+    <Ionicons name="chevron-forward" size={18} color={C.faint} />
   </Pressable>;
 }
 function Empty({ icon, title, text, action, onAction }: { icon: IconName; title: string; text: string; action?: string; onAction?: () => void }) {
@@ -765,10 +866,10 @@ function RecipeView(p: {
   ];
 
   return <View>
-    <View style={[s.hero, { backgroundColor: TINTS[look.tint][0] }]}>
+    <View style={[s.hero, { backgroundColor: look.pastel }]}>
       {imgState !== "ok" && (imgState === "loading"
-        ? <View style={{ alignItems: "center", gap: 10 }}><Ionicons name={look.icon} size={72} color={TINTS[look.tint][1]} /><ActivityIndicator color={TINTS[look.tint][1]} /></View>
-        : <Ionicons name={look.icon} size={92} color={TINTS[look.tint][1]} />)}
+        ? <View style={{ alignItems: "center", gap: 10 }}><Image source={ART[look.art]} style={{ width: 110, height: 110 }} /><ActivityIndicator color={C.ink} /></View>
+        : <Image source={ART[look.art]} style={{ width: 140, height: 140 }} />)}
       {imgState !== "failed" && <Image source={{ uri: dishImageUrl(recipe) }} style={[s.heroImg, imgState !== "ok" && { opacity: 0 }]} resizeMode="cover"
         onLoad={() => setImgState("ok")} onError={() => setImgState("failed")} accessibilityLabel={recipe.title} />}
       {!!(recipe.cuisine !== "Any" || recipe.mealType) && <View style={s.heroTag}>
@@ -863,19 +964,18 @@ const shadow = { shadowColor: "#0F172A", shadowOpacity: 0.07, shadowRadius: 18, 
 const shadowSm = { shadowColor: "#0F172A", shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 };
 const base = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
-  content: { paddingHorizontal: 20, paddingTop: Platform.OS === "android" ? 52 : 64, paddingBottom: 130 },
+  content: { paddingHorizontal: 20, paddingTop: Platform.OS === "android" ? 48 : 60, paddingBottom: 130 },
 
-  homeHead: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 20 },
-  hello: { fontSize: 15, color: C.sub, fontWeight: "500" },
-  homeTitle: { fontSize: 28, lineHeight: 35, fontWeight: "800", color: C.text, letterSpacing: -0.6, marginTop: 4 },
-  headAvatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.brand, alignItems: "center", justifyContent: "center", alignSelf: "flex-start" },
-  langBtn: { flexDirection: "row", alignItems: "center", gap: 5, height: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: C.card, alignSelf: "flex-start", marginTop: 3 },
-  langBtnText: { fontSize: 13, fontWeight: "700", color: C.text },
-  headAvatarText: { color: "#fff", fontSize: 18, fontWeight: "700" },
+  homeHead: { flexDirection: "row", alignItems: "center", gap: 12 },
+  hello: { fontSize: 13.5, color: "#D4CCF5", fontWeight: "500" },
+  homeTitle: { fontSize: 30, lineHeight: 38, fontWeight: "700", color: C.text, letterSpacing: -0.6, marginTop: 18 },
+  headAvatar: { width: 50, height: 50, borderRadius: 25, backgroundColor: "#FFD3B5", alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "rgba(255,255,255,0.25)" },
+  langBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: "rgba(255,255,255,0.1)", alignItems: "center", justifyContent: "center" },
+  headAvatarText: { color: C.ink, fontSize: 19, fontWeight: "800" },
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16, minHeight: 44 },
-  pageTitle: { fontSize: 28, fontWeight: "800", color: C.text, letterSpacing: -0.6 },
+  pageTitle: { fontSize: 30, fontWeight: "700", color: C.text, letterSpacing: -0.6 },
   headerActions: { flexDirection: "row", gap: 10, alignItems: "center" },
-  iconBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: C.card, alignItems: "center", justifyContent: "center", ...shadowSm },
+  iconBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.1)", alignItems: "center", justifyContent: "center" },
 
   lead: { fontSize: 15.5, lineHeight: 23, color: C.sub, marginTop: 6 },
   muted: { fontSize: 14, lineHeight: 20, color: C.sub },
@@ -887,9 +987,9 @@ const base = StyleSheet.create({
   noticeIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: "#3D3214", alignItems: "center", justifyContent: "center" },
   noticeText: { color: C.warnText, fontSize: 14, lineHeight: 19, flex: 1, fontWeight: "500" },
 
-  searchPill: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.card, borderRadius: 20, paddingLeft: 16, paddingRight: 7, height: 58, ...shadow },
-  searchInput: { flex: 1, fontSize: 15.5, color: C.text, paddingVertical: 12 },
-  addBtn: { width: 44, height: 44, borderRadius: 15, backgroundColor: C.brand, alignItems: "center", justifyContent: "center" },
+  searchPill: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "rgba(20,18,32,0.85)", borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", paddingLeft: 18, paddingRight: 6, height: 54 },
+  searchInput: { flex: 1, fontSize: 15, color: C.text, paddingVertical: 12 },
+  addBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: C.brand, alignItems: "center", justifyContent: "center" },
 
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 26, marginBottom: 12 },
   sectionHeadTight: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
@@ -897,27 +997,22 @@ const base = StyleSheet.create({
   sectionCount: { fontSize: 15, fontWeight: "600", color: C.faint },
 
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chipOn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.brandSoft, borderRadius: 999, paddingLeft: 14, paddingRight: 9, paddingVertical: 8 },
-  chipOnText: { fontSize: 14, color: C.brandDark, fontWeight: "600" },
   hScroll: { marginHorizontal: -20, flexGrow: 0 },
   hRow: { paddingHorizontal: 20, gap: 8, paddingVertical: 2 },
-  chipAdd: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999, borderWidth: 1, borderColor: C.line, borderStyle: "dashed", paddingHorizontal: 12, paddingVertical: 7, marginTop: 12 },
-  chipAddText: { fontSize: 13.5, color: C.sub, fontWeight: "500" },
-  chip: { backgroundColor: C.card, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10, borderWidth: 1, borderColor: C.line },
+  chip: { backgroundColor: C.card, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11, borderWidth: 1, borderColor: C.line },
   chipSelected: { backgroundColor: C.brand, borderColor: C.brand },
   chipText: { fontSize: 14, color: C.text, fontWeight: "600" },
   chipSelectedText: { color: "#fff" },
 
-  scanCard: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: C.ink, borderRadius: 24, padding: 20, marginTop: 24 },
-  scanTitle: { fontSize: 18, fontWeight: "700", color: "#fff" },
-  scanText: { fontSize: 13.5, lineHeight: 19, color: "#B6C0CF", marginTop: 4 },
+  scanCard: { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 28, paddingVertical: 18, paddingLeft: 20, paddingRight: 12, marginTop: 24, overflow: "hidden" },
+  scanTitle: { fontSize: 19, lineHeight: 25, fontWeight: "700", color: C.ink, marginTop: 4 },
+  scanText: { fontSize: 13.5, lineHeight: 19, color: "#4A4030", marginTop: 4 },
   scanBtns: { flexDirection: "row", gap: 8, marginTop: 14 },
-  scanBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.brand, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
-  scanBtnGhost: { backgroundColor: "rgba(255,255,255,0.12)" },
+  scanBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.ink, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
+  scanBtnGhost: { backgroundColor: "rgba(255,255,255,0.6)" },
   scanBtnText: { fontSize: 13.5, fontWeight: "700", color: "#fff" },
-  scanArt: { width: 76, height: 76, borderRadius: 22, backgroundColor: C.brand, alignItems: "center", justifyContent: "center" },
 
-  card: { backgroundColor: C.card, borderRadius: 22, overflow: "hidden", ...shadow },
+  card: { backgroundColor: C.card, borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.04)" },
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 58, paddingHorizontal: 16, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: C.lineSoft },
   rowLast: { borderBottomWidth: 0 },
   rowPad: { padding: 18 },
@@ -946,16 +1041,11 @@ const base = StyleSheet.create({
   stepBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: C.card, alignItems: "center", justifyContent: "center" },
   stepValue: { fontSize: 15, fontWeight: "700", color: C.text, minWidth: 30, textAlign: "center" },
 
-  rCard: { backgroundColor: C.card, borderRadius: 22, overflow: "hidden", ...shadowSm },
-  rCardGrid: { width: "47.8%" },
-  rArt: { height: 112, alignItems: "center", justifyContent: "center" },
-  rBadge: { position: "absolute", top: 10, left: 10, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(22,27,36,0.9)", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
-  rBadgeText: { fontSize: 11.5, fontWeight: "700", color: C.text },
-  rTitle: { fontSize: 15, lineHeight: 20, fontWeight: "700", color: C.text },
-  rMeta: { fontSize: 12.5, color: C.sub, marginTop: 4, fontWeight: "500" },
-  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 14, marginTop: 18 },
+  rCard: { width: "100%", height: 210, borderRadius: 32, padding: 22, overflow: "hidden" },
+  rTitle: { fontSize: 26, lineHeight: 31, fontWeight: "600", color: C.ink, width: "62%", letterSpacing: -0.4 },
+  grid: { gap: 14, marginTop: 18 },
 
-  hero: { height: 220, borderRadius: 28, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  hero: { height: 230, borderRadius: 32, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   heroImg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, width: "100%", height: "100%" },
   heroTag: { position: "absolute", left: 14, bottom: 14, backgroundColor: "rgba(22,27,36,0.9)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   heroTagText: { fontSize: 12.5, fontWeight: "700", color: C.text },
@@ -1005,11 +1095,10 @@ const base = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4 },
 
   tabWrap: { position: "absolute", left: 0, right: 0, bottom: Platform.OS === "ios" ? 28 : 18, alignItems: "center" },
-  tabBar: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.card, borderRadius: 999, padding: 7, ...shadow, shadowOpacity: 0.12 },
-  tabItem: { flexDirection: "row", alignItems: "center", gap: 7, height: 48, minWidth: 52, paddingHorizontal: 15, borderRadius: 999, justifyContent: "center" },
-  tabItemActive: { backgroundColor: C.brandSoft, paddingHorizontal: 18 },
-  tabLabel: { fontSize: 14, fontWeight: "700", color: C.brand },
-  tabDot: { position: "absolute", top: -1, right: -3, width: 8, height: 8, borderRadius: 4, backgroundColor: C.rose, borderWidth: 1.5, borderColor: C.card },
+  tabBar: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "rgba(28,26,40,0.96)", borderRadius: 999, padding: 7, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", ...shadow, shadowColor: "#000", shadowOpacity: 0.5 },
+  tabItem: { alignItems: "center", justifyContent: "center", width: 54, height: 54, borderRadius: 27 },
+  tabItemActive: { backgroundColor: "#FFFFFF" },
+  tabDot: { position: "absolute", top: -1, right: -3, width: 8, height: 8, borderRadius: 4, backgroundColor: C.rose, borderWidth: 1.5, borderColor: "#1C1A28" },
 
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)" },
   sheet: { backgroundColor: C.bg, borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: 20, paddingBottom: 34 },
@@ -1030,6 +1119,57 @@ const base = StyleSheet.create({
   cookRecipe: { fontSize: 14, color: C.sub, marginTop: 24, fontWeight: "500" },
   cookFooter: { flexDirection: "row", gap: 12, padding: 20, paddingBottom: Platform.OS === "ios" ? 36 : 24, alignItems: "center" },
   cookBack: { width: 58, height: 58, borderRadius: 29, backgroundColor: C.card, alignItems: "center", justifyContent: "center", ...shadowSm },
+  topGlow: { position: "absolute", top: Platform.OS === "android" ? -48 : -60, left: -20, right: -20, height: 380 },
+  helloName: { fontSize: 18, color: C.text, fontWeight: "700", marginTop: 1 },
+  langBadge: { position: "absolute", top: 4, right: 2, backgroundColor: C.brand, borderRadius: 8, paddingHorizontal: 4, paddingVertical: 1 },
+  langBadgeText: { fontSize: 9, fontWeight: "800", color: "#fff" },
+  searchRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 18 },
+  filterBtn: { width: 54, height: 54, borderRadius: 27, backgroundColor: C.brand, alignItems: "center", justifyContent: "center" },
+  cat: { alignItems: "center", width: 80, gap: 8 },
+  catCircle: { width: 66, height: 66, borderRadius: 33, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "transparent" },
+  catCircleOn: { borderColor: "#FFFFFF" },
+  catText: { fontSize: 13, color: C.sub, fontWeight: "500" },
+  aiCard: { borderRadius: 32, padding: 16, marginTop: 24 },
+  aiHead: { flexDirection: "row", alignItems: "center", gap: 14, padding: 4 },
+  aiIcon: { width: 50, height: 50, borderRadius: 16, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+  aiTitle: { flex: 1, fontSize: 16, lineHeight: 22, fontWeight: "600", color: C.ink },
+  aiBox: { flexDirection: "row", flexWrap: "wrap", gap: 8, backgroundColor: "rgba(255,255,255,0.35)", borderRadius: 22, padding: 10, marginTop: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.5)" },
+  aiChip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.75)", borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 },
+  aiChipText: { fontSize: 14, color: C.ink, fontWeight: "500" },
+  aiSugg: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 12, paddingHorizontal: 4 },
+  aiSuggLabel: { fontSize: 12.5, color: "#3A3350", fontWeight: "600", marginRight: 2 },
+  aiSuggChip: { borderRadius: 999, borderWidth: 1, borderColor: "rgba(11,11,16,0.18)", paddingHorizontal: 10, paddingVertical: 5 },
+  aiSuggText: { fontSize: 12.5, color: C.ink, fontWeight: "500" },
+  genBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: C.ink, borderRadius: 999, height: 56, marginTop: 16 },
+  genText: { fontSize: 16, fontWeight: "700", color: "#fff" },
+  scanKicker: { fontSize: 12.5, lineHeight: 17, color: "#5A4A20", fontWeight: "500" },
+  hist: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: C.card, borderRadius: 26, padding: 12, paddingRight: 16, marginBottom: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.04)" },
+  histArt: { width: 58, height: 58, borderRadius: 29, alignItems: "center", justifyContent: "center" },
+  histTitle: { fontSize: 16, fontWeight: "700", color: C.text },
+  histMeta: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 },
+  histMetaText: { fontSize: 12.5, color: C.sub, fontWeight: "500", marginRight: 8 },
+  rArtImg: { position: "absolute", right: -18, bottom: -14, width: 170, height: 170 },
+  rTime: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
+  rTimeText: { fontSize: 14, color: C.ink, fontWeight: "500" },
+  rSee: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 10, backgroundColor: "rgba(255,255,255,0.55)", borderRadius: 999, paddingLeft: 16, padding: 4 },
+  rSeeText: { fontSize: 13.5, color: C.ink, fontWeight: "600" },
+  rSeeIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: C.ink, alignItems: "center", justifyContent: "center" },
+  rHeart: { position: "absolute", top: 16, right: 16, width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.7)", alignItems: "center", justifyContent: "center" },
+  loadingArt: { width: 160, height: 160, borderRadius: 80, backgroundColor: C.brandSoft, alignItems: "center", justifyContent: "center", marginBottom: 6 },
+
+  onRoot: { flex: 1, backgroundColor: "#000" },
+  onArt: { flex: 1, alignItems: "center", justifyContent: "center", marginTop: Platform.OS === "android" ? 40 : 56 },
+  onGlow: { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: "rgba(160,130,255,0.18)" },
+  onChef: { width: 270, height: 270 },
+  onFloat: { position: "absolute" },
+  onBottom: { paddingHorizontal: 22, paddingBottom: Platform.OS === "ios" ? 40 : 28 },
+  onTitle: { flex: 1, fontSize: 42, lineHeight: 50, fontWeight: "800", color: "#fff", letterSpacing: -1 },
+  onTile: { width: 118, height: 118, borderRadius: 28, backgroundColor: "#1A1A22", alignItems: "center", justifyContent: "center", marginBottom: 6 },
+  onText: { fontSize: 15, lineHeight: 22, color: "#B9B9C9", marginTop: 16 },
+  onBtn: { flexDirection: "row", alignItems: "center", backgroundColor: "#1A1A22", borderRadius: 999, padding: 6, marginTop: 26, borderWidth: 1, borderColor: "rgba(255,255,255,0.06)" },
+  onBtnIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: C.brand, alignItems: "center", justifyContent: "center" },
+  onBtnText: { flex: 1, textAlign: "center", fontSize: 16.5, fontWeight: "700", color: "#fff" },
+  onBtnArrows: { fontSize: 22, color: "#8A8AA0", paddingRight: 18, letterSpacing: -2 },
 });
 // English uses Plus Jakarta Sans; other languages use the phone's own font, which has their scripts.
 const sFont = withFont(base);

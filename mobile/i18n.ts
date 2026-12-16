@@ -13,6 +13,7 @@ export const LANGS: { code: LangCode; native: string; english: string; ai: strin
 ];
 
 const en = {
+  onTitle: "Quick\n& Easy\nRecipes!", onText: "Tell us what's in your kitchen and get a recipe you can cook right now.", getStarted: "Get Started", hello: "Hello", aiCardTitle: "Crafting a recipe from your kitchen treasures", generate: "Generate Recipe", quickAdd: "Quick add", ingShort: "ing", seeRecipe: "See recipe", filters: "Filters",
   greetMorning: "Good morning", greetAfternoon: "Good afternoon", greetEvening: "Good evening",
   homeTitle: "What are we cooking today?",
   tabHome: "Home", tabRecipe: "Recipe", tabSaved: "Saved", tabProfile: "Profile",
@@ -77,6 +78,7 @@ type Pack = { s: Partial<typeof en>; o: Record<string, string>; sugg: string[] }
 
 const hi: Pack = {
   s: {
+    onTitle: "झटपट\nऔर आसान\nरेसिपी!", onText: "बताइए रसोई में क्या है, और अभी बनने वाली रेसिपी पाइए।", getStarted: "शुरू करें", hello: "नमस्ते", aiCardTitle: "आपकी रसोई की चीज़ों से रेसिपी तैयार", generate: "रेसिपी बनाएँ", quickAdd: "जल्दी जोड़ें", ingShort: "सामग्री", seeRecipe: "रेसिपी देखें", filters: "फ़िल्टर",
     greetMorning: "सुप्रभात", greetAfternoon: "नमस्ते", greetEvening: "शुभ संध्या",
     homeTitle: "आज क्या पकाएँ?",
     tabHome: "होम", tabRecipe: "रेसिपी", tabSaved: "सेव", tabProfile: "प्रोफ़ाइल",
@@ -137,6 +139,7 @@ const hi: Pack = {
 
 const ta: Pack = {
   s: {
+    onTitle: "விரைவான\n& எளிய\nசமையல்!", onText: "உங்கள் சமையலறையில் உள்ளதைச் சொல்லுங்கள், இப்போதே சமைக்கக்கூடிய செய்முறையைப் பெறுங்கள்.", getStarted: "தொடங்கு", hello: "வணக்கம்", aiCardTitle: "உங்கள் சமையலறைப் பொருட்களிலிருந்து ஒரு செய்முறை", generate: "செய்முறை உருவாக்கு", quickAdd: "விரைவாகச் சேர்", ingShort: "பொருட்கள்", seeRecipe: "செய்முறையைப் பார்", filters: "வடிகட்டிகள்",
     greetMorning: "காலை வணக்கம்", greetAfternoon: "மதிய வணக்கம்", greetEvening: "மாலை வணக்கம்",
     homeTitle: "இன்று என்ன சமைக்கலாம்?",
     tabHome: "முகப்பு", tabRecipe: "செய்முறை", tabSaved: "சேமித்தவை", tabProfile: "சுயவிவரம்",
@@ -197,6 +200,7 @@ const ta: Pack = {
 
 const ml: Pack = {
   s: {
+    onTitle: "എളുപ്പവും\nവേഗവുമുള്ള\nവിഭവങ്ങൾ!", onText: "അടുക്കളയിൽ എന്തുണ്ടെന്ന് പറയൂ, ഇപ്പോൾ തന്നെ ഉണ്ടാക്കാവുന്ന പാചകക്കുറിപ്പ് നേടൂ.", getStarted: "തുടങ്ങാം", hello: "ഹലോ", aiCardTitle: "നിങ്ങളുടെ അടുക്കളയിലെ ചേരുവകളിൽ നിന്ന് ഒരു പാചകക്കുറിപ്പ്", generate: "പാചകക്കുറിപ്പ് ഉണ്ടാക്കുക", quickAdd: "പെട്ടെന്ന് ചേർക്കാൻ", ingShort: "ചേരുവ", seeRecipe: "പാചകക്കുറിപ്പ് കാണുക", filters: "ഫിൽട്ടറുകൾ",
     greetMorning: "സുപ്രഭാതം", greetAfternoon: "നമസ്കാരം", greetEvening: "ശുഭ സന്ധ്യ",
     homeTitle: "ഇന്ന് എന്ത് പാചകം ചെയ്യാം?",
     tabHome: "ഹോം", tabRecipe: "പാചകക്കുറിപ്പ്", tabSaved: "സേവ് ചെയ്തവ", tabProfile: "പ്രൊഫൈൽ",
@@ -257,6 +261,7 @@ const ml: Pack = {
 
 const te: Pack = {
   s: {
+    onTitle: "త్వరిత\n& సులభ\nవంటకాలు!", onText: "మీ వంటగదిలో ఏముందో చెప్పండి, ఇప్పుడే వండగల వంటకం పొందండి.", getStarted: "ప్రారంభించండి", hello: "హలో", aiCardTitle: "మీ వంటగది పదార్థాలతో ఒక వంటకం", generate: "వంటకం తయారు చేయి", quickAdd: "త్వరగా జోడించు", ingShort: "పదార్థాలు", seeRecipe: "వంటకం చూడండి", filters: "ఫిల్టర్లు",
     greetMorning: "శుభోదయం", greetAfternoon: "నమస్కారం", greetEvening: "శుభ సాయంత్రం",
     homeTitle: "ఈరోజు ఏమి వండుదాం?",
     tabHome: "హోమ్", tabRecipe: "వంటకం", tabSaved: "సేవ్ చేసినవి", tabProfile: "ప్రొఫైల్",
@@ -317,6 +322,7 @@ const te: Pack = {
 
 const kn: Pack = {
   s: {
+    onTitle: "ಸುಲಭ\n& ತ್ವರಿತ\nಪಾಕವಿಧಾನಗಳು!", onText: "ನಿಮ್ಮ ಅಡುಗೆಮನೆಯಲ್ಲಿ ಏನಿದೆ ಎಂದು ತಿಳಿಸಿ, ಈಗಲೇ ಮಾಡಬಹುದಾದ ಪಾಕವಿಧಾನ ಪಡೆಯಿರಿ.", getStarted: "ಪ್ರಾರಂಭಿಸಿ", hello: "ನಮಸ್ಕಾರ", aiCardTitle: "ನಿಮ್ಮ ಅಡುಗೆಮನೆಯ ಪದಾರ್ಥಗಳಿಂದ ಒಂದು ಪಾಕವಿಧಾನ", generate: "ಪಾಕವಿಧಾನ ರಚಿಸಿ", quickAdd: "ಬೇಗ ಸೇರಿಸಿ", ingShort: "ಪದಾರ್ಥ", seeRecipe: "ಪಾಕವಿಧಾನ ನೋಡಿ", filters: "ಫಿಲ್ಟರ್‌ಗಳು",
     greetMorning: "ಶುಭೋದಯ", greetAfternoon: "ನಮಸ್ಕಾರ", greetEvening: "ಶುಭ ಸಂಜೆ",
     homeTitle: "ಇಂದು ಏನು ಅಡುಗೆ ಮಾಡೋಣ?",
     tabHome: "ಹೋಮ್", tabRecipe: "ಪಾಕವಿಧಾನ", tabSaved: "ಉಳಿಸಿದವು", tabProfile: "ಪ್ರೊಫೈಲ್",
@@ -377,6 +383,7 @@ const kn: Pack = {
 
 const bn: Pack = {
   s: {
+    onTitle: "ঝটপট\nও সহজ\nরেসিপি!", onText: "রান্নাঘরে কী আছে বলুন, এখনই রান্না করার মতো রেসিপি পান।", getStarted: "শুরু করুন", hello: "হ্যালো", aiCardTitle: "আপনার রান্নাঘরের উপকরণ দিয়ে একটি রেসিপি", generate: "রেসিপি তৈরি করুন", quickAdd: "দ্রুত যোগ করুন", ingShort: "উপকরণ", seeRecipe: "রেসিপি দেখুন", filters: "ফিল্টার",
     greetMorning: "সুপ্রভাত", greetAfternoon: "নমস্কার", greetEvening: "শুভ সন্ধ্যা",
     homeTitle: "আজ কী রান্না করবেন?",
     tabHome: "হোম", tabRecipe: "রেসিপি", tabSaved: "সেভ করা", tabProfile: "প্রোফাইল",
@@ -437,6 +444,7 @@ const bn: Pack = {
 
 const mr: Pack = {
   s: {
+    onTitle: "झटपट\nआणि सोप्या\nपाककृती!", onText: "स्वयंपाकघरात काय आहे ते सांगा, आणि आत्ता करता येईल अशी पाककृती मिळवा.", getStarted: "सुरू करा", hello: "नमस्कार", aiCardTitle: "तुमच्या स्वयंपाकघरातील साहित्यापासून एक पाककृती", generate: "पाककृती तयार करा", quickAdd: "पटकन जोडा", ingShort: "साहित्य", seeRecipe: "पाककृती पहा", filters: "फिल्टर",
     greetMorning: "सुप्रभात", greetAfternoon: "नमस्कार", greetEvening: "शुभ संध्याकाळ",
     homeTitle: "आज काय बनवूया?",
     tabHome: "होम", tabRecipe: "पाककृती", tabSaved: "जतन केलेले", tabProfile: "प्रोफाइल",
