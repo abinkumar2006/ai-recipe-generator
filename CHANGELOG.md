@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased: Premium subscription
+- 10 free recipes per person, then a Premium screen sells a Google Play subscription, in all 8 languages. The price comes from Play Console.
+- Off by default. It turns on with `SUBSCRIPTION_ENABLED=true` on the server; see "Premium subscription" in the README.
+
 ## 5.2.0 — Google Play release
 - "Report this recipe" on every AI recipe, in all 8 languages.
 - Privacy policy at `/privacy`, linked from Profile > About.

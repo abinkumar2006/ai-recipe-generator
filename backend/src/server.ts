@@ -9,6 +9,7 @@ import { z } from "zod";
 import { cleanUserText, detectionSchema, recipeSchema } from "./recipe.js";
 import { createProvider } from "./ai.js";
 import { privacyPage } from "./privacy.js";
+import { cachedLookup, createPlayLookup, FreeUsage, NOT_SUBSCRIBED, type PurchaseLookup } from "./subscription.js";
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
@@ -30,10 +31,29 @@ const envSchema = z.object({
   AI_RATE_LIMIT: z.coerce.number().int().positive().default(10),
   /** Public contact email shown on the privacy policy page. */
   CONTACT_EMAIL: z.email().optional(),
+  /** Turns on the free limit and the Premium screen. Keep it off until the subscription can be bought on Google Play. */
+  SUBSCRIPTION_ENABLED: z.enum(["true", "false"]).default("false"),
+  /** Recipes each person can generate for free, in total, before they need Premium. */
+  FREE_RECIPES: z.coerce.number().int().nonnegative().default(10),
+  /** Subscription product id in Play Console. Its price and billing periods are set there. */
+  PLAY_PRODUCT_ID: z.string().default("premium"),
+  PLAY_PACKAGE_NAME: z.string().default("com.abinkumar.airecipegenerator"),
+  /** Contents of the JSON key of a service account that may view subscriptions in Play Console. */
+  GOOGLE_SERVICE_ACCOUNT_JSON: z.string().optional(),
   TRUST_PROXY: z.coerce.number().int().nonnegative().default(1),
 });
 const env = envSchema.parse(process.env);
 const ai = createProvider(env);
+const subscriptionEnabled = env.SUBSCRIPTION_ENABLED === "true";
+if (subscriptionEnabled && !env.GOOGLE_SERVICE_ACCOUNT_JSON) {
+  throw new Error("SUBSCRIPTION_ENABLED needs GOOGLE_SERVICE_ACCOUNT_JSON, or paid subscriptions can't be checked.");
+}
+const freeUsage = new FreeUsage(env.FREE_RECIPES);
+let lookupPurchase: PurchaseLookup = cachedLookup(env.GOOGLE_SERVICE_ACCOUNT_JSON
+  ? createPlayLookup({ serviceAccountJson: env.GOOGLE_SERVICE_ACCOUNT_JSON, packageName: env.PLAY_PACKAGE_NAME, productId: env.PLAY_PRODUCT_ID })
+  : async () => NOT_SUBSCRIBED);
+/** Tests replace the call to Google with this. */
+export function setPurchaseLookup(lookup: PurchaseLookup) { lookupPurchase = lookup; }
 const NO_KEY = "AI is not configured. Add GROQ_API_KEY (or OPENAI_API_KEY) to backend/.env and restart the server.";
 
 export const app = express();
@@ -66,6 +86,23 @@ function requireToken(req: express.Request, res: express.Response, next: express
   if (!env.APP_API_TOKEN || req.get("x-app-token") === env.APP_API_TOKEN) return next();
   return res.status(401).json({ error: "Missing or wrong app token. Set it in the app's Profile > Server settings." });
 }
+
+/** The app's random install id; older app versions don't send one, so their address stands in for it. */
+const personOf = (req: express.Request) => {
+  const id = req.get("x-install-id") ?? "";
+  return /^[\w-]{16,64}$/.test(id) ? `install:${id}` : `ip:${req.ip}`;
+};
+const entitlementOf = async (req: express.Request) => {
+  const token = req.get("x-purchase-token");
+  return token && token.length <= 2000 ? lookupPurchase(token) : NOT_SUBSCRIBED;
+};
+
+app.get("/api/subscription", async (req, res) => {
+  const entitlement = subscriptionEnabled ? await entitlementOf(req) : NOT_SUBSCRIBED;
+  return res.set("Cache-Control", "no-store").json({
+    enabled: subscriptionEnabled, productId: env.PLAY_PRODUCT_ID, freeLimit: env.FREE_RECIPES, used: freeUsage.used(personOf(req)), ...entitlement,
+  });
+});
 
 app.get("/health", (_req, res) => res.json({
   status: "ok", aiConfigured: Boolean(ai), provider: ai?.name ?? null, tokenRequired: Boolean(env.APP_API_TOKEN),
@@ -115,6 +152,12 @@ app.post("/api/recipes/generate", aiLimiter, requireToken, async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: "Invalid recipe request", details: z.flattenError(parsed.error) });
   if (!ai) return res.status(503).json({ error: NO_KEY });
 
+  const person = personOf(req);
+  const paid = !subscriptionEnabled || ["active", "unverified"].includes((await entitlementOf(req)).state);
+  if (!paid && !freeUsage.take(person)) {
+    return res.status(402).json({ error: `You've used your ${env.FREE_RECIPES} free recipes. Subscribe in the latest version of the app to make more.`, code: "free_limit" });
+  }
+
   try {
     const raw = await ai.json({
       schemaName: "recipe",
@@ -128,6 +171,7 @@ app.post("/api/recipes/generate", aiLimiter, requireToken, async (req, res) => {
     const recipe = recipeSchema.parse(raw);
     return res.json({ recipe });
   } catch (error) {
+    if (!paid) freeUsage.giveBack(person);
     console.error("Recipe generation error:", error);
     return res.status(502).json({ error: "Recipe generation failed. Please try again." });
   }
