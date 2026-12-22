@@ -11,6 +11,9 @@ import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { translator, LANGS, type LangCode } from "./i18n";
+import { C, withFont } from "./theme";
+import { useSubscription } from "./useSubscription";
+import { PremiumSection, PremiumSheet } from "./Premium";
 import { useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from "@expo-google-fonts/plus-jakarta-sans";
 
 const HOSTED_API_URL = "https://ai-recipe-generator-ig3r.onrender.com";
@@ -18,7 +21,7 @@ const HOSTED_API_URL = "https://ai-recipe-generator-ig3r.onrender.com";
 const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL
   || (Platform.OS === "web" && typeof window !== "undefined" && /^https?:/.test(window.location.origin) ? window.location.origin : HOSTED_API_URL);
 const REQUEST_TIMEOUT_MS = 90_000;
-const VERSION = "5.2.0";
+const VERSION = "5.3.0";
 const PRIVACY_URL = `${HOSTED_API_URL}/privacy`;
 
 type AlertButton = { text: string; onPress?: () => void; style?: "default" | "cancel" | "destructive" };
@@ -52,12 +55,6 @@ type Picker = { title: string; options: string[]; value: string; onPick: (v: str
 /** Current translator; set on every render of App so child components use the chosen language. */
 let L = translator("en");
 
-/* ---------- design tokens ---------- */
-const C = {
-  bg: "#08080C", card: "#17171F", text: "#FFFFFF", sub: "#A3A3B8", faint: "#6A6A80", ink: "#0B0B10",
-  line: "#2B2B38", lineSoft: "#20202A", fill: "#20202A", brand: "#7C5CFA", brandDark: "#C9BBFF", brandSoft: "#271F4D",
-  ok: "#3DD68C", rose: "#FF6B8A", warnBg: "#2E2610", warnText: "#F5D27A", dark: "#121218",
-};
 /** Real food photos (CC BY 2.0, from Flickr via Google's Open Images); authors are credited in Profile > About. */
 const PHOTO = {
   hero: require("./assets/photos/hero.jpg"),
@@ -175,6 +172,8 @@ export default function App() {
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
   const [needLang, setNeedLang] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+  const [showPremium, setShowPremium] = useState(false);
+  const sub = useSubscription(serverUrl);
   const inputRef = useRef<TextInputInstance>(null);
   const tr = useMemo(() => translator(lang), [lang]);
   L = tr; s = lang === "en" ? sFont : sSystem;
@@ -203,12 +202,12 @@ export default function App() {
     try {
       const r = await fetch(`${serverUrl}${path}`, {
         method: body ? "POST" : "GET",
-        headers: { "Content-Type": "application/json", ...(appToken ? { "x-app-token": appToken } : {}) },
+        headers: { "Content-Type": "application/json", ...(appToken ? { "x-app-token": appToken } : {}), ...await sub.headers() },
         body: body ? JSON.stringify(body) : undefined,
         signal: ctrl.signal,
       });
       const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `Server error (${r.status})`);
+      if (!r.ok) throw Object.assign(new Error(data.error || `Server error (${r.status})`), { code: data.code });
       return data;
     } catch (e: any) {
       if (e?.name === "AbortError") throw new Error(L.t("tooLong"));
@@ -291,6 +290,7 @@ export default function App() {
     if (draft.trim()) addItems(draft);
     if (!list.length) { notify(t("addIngTitle"), t("addIngText")); return; }
     tap();
+    if (sub.blocked) { setShowPremium(true); return; }
     setLoading(true); Speech.stop(); setSpeaking(false);
     if (!different) { setRecipe(null); setTab("Create"); }
     try {
@@ -304,12 +304,13 @@ export default function App() {
         language: tr.info.ai,
       });
       const r = normalize(data.recipe);
-      setRecipe(r); setTab("Create");
+      setRecipe(r); setTab("Create"); sub.countRecipe();
       const nextHistory = [r, ...history.filter(h => h.title !== r.title)].slice(0, 15);
       setHistory(nextHistory); store(KEYS.history, nextHistory);
     } catch (e: any) {
       if (!different) setTab("Home");
-      notify(t("genFail"), e.message || t("tryAgain"));
+      if (e.code === "free_limit") { await sub.reachedLimit(); setShowPremium(true); }
+      else notify(t("genFail"), e.message || t("tryAgain"));
     } finally { setLoading(false); }
   }
 
@@ -561,6 +562,9 @@ export default function App() {
               {loading ? <ActivityIndicator color="#fff" /> : <Ionicons name="sparkles" size={18} color="#fff" />}
               <Text style={s.genText}>{loading ? t("finding") : t("generate")}</Text>
             </Pressable>
+            {sub.enabled && !sub.premium && <Pressable onPress={() => setShowPremium(true)} hitSlop={8} accessibilityRole="button">
+              <Text style={s.freeLeft}>{sub.left ? t("premiumLeft", { n: sub.left }) : t("premiumNoneLeft", { n: sub.freeLimit })}</Text>
+            </Pressable>}
           </LinearGradient>
 
           <SectionHead title={t("meal")} />
@@ -643,6 +647,11 @@ export default function App() {
             <Pill label={t("clear")} icon="trash-outline" onPress={() => notify(t("clearListQ"), "", [{ text: t("cancel"), style: "cancel" }, { text: t("clear"), style: "destructive", onPress: () => persistShopping([]) }])} />
           </View>}
 
+          {sub.enabled && <>
+            <SectionHead title="Premium" />
+            <PremiumSection sub={sub} t={t} brandFont={lang === "en"} locale={tr.info.speech} notify={notify} onOpen={() => setShowPremium(true)} />
+          </>}
+
           <SectionHead title={t("language")} />
           <Card>
             <Row icon="language-outline" tint="blue" label={t("language")} value={tr.info.native} onPress={() => askLanguage(lang)} chevron last />
@@ -710,6 +719,8 @@ export default function App() {
         })}
       </View>
     </View>
+
+    <PremiumSheet visible={showPremium} onClose={() => setShowPremium(false)} sub={sub} t={t} brandFont={lang === "en"} privacyUrl={PRIVACY_URL} notify={notify} />
 
     {/* option picker sheet */}
     <Modal visible={!!picker} transparent animationType="slide" onRequestClose={() => setPicker(null)}>
@@ -969,18 +980,6 @@ function RecipeView(p: {
   </View>;
 }
 
-/** Maps fontWeight to the matching Plus Jakarta Sans file (custom fonts ignore fontWeight on Android). */
-const FONT: Record<string, string> = { "400": "PlusJakartaSans_400Regular", "500": "PlusJakartaSans_500Medium", "600": "PlusJakartaSans_600SemiBold", "700": "PlusJakartaSans_700Bold", "800": "PlusJakartaSans_800ExtraBold" };
-function withFont<T extends Record<string, any>>(input: T): T {
-  const styles: any = {};
-  for (const k of Object.keys(input)) styles[k] = { ...input[k] };
-  for (const k of Object.keys(styles)) {
-    const st = styles[k];
-    if (st && typeof st === "object" && "fontSize" in st) { st.fontFamily = FONT[String(st.fontWeight || "400")]; delete st.fontWeight; }
-  }
-  return styles;
-}
-
 const shadow = { shadowColor: "#0F172A", shadowOpacity: 0.07, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 3 };
 const shadowSm = { shadowColor: "#0F172A", shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 };
 const base = StyleSheet.create({
@@ -1163,6 +1162,7 @@ const base = StyleSheet.create({
   aiSuggText: { fontSize: 12.5, color: C.ink, fontWeight: "500" },
   genBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: C.ink, borderRadius: 999, height: 56, marginTop: 16 },
   genText: { fontSize: 16, fontWeight: "700", color: "#fff" },
+  freeLeft: { textAlign: "center", fontSize: 13, color: C.ink, fontWeight: "600", marginTop: 12 },
   scanKicker: { fontSize: 13.5, lineHeight: 19, color: "#D2D2DE", marginTop: 4, fontWeight: "500" },
   hist: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: C.card, borderRadius: 26, padding: 12, paddingRight: 16, marginBottom: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.04)" },
   histArt: { width: 60, height: 60, borderRadius: 18 },

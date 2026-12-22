@@ -22,7 +22,7 @@ cd backend
 npm install
 cp .env.example .env      # then put your Groq key in GROQ_API_KEY (free at console.groq.com/keys)
 npm run dev               # web app at http://localhost:4000, health at /health
-npm test                  # 13 tests
+npm test
 ```
 Groq models used: `openai/gpt-oss-120b` for recipes, `qwen/qwen3.8-27b` for photo scanning (change with GROQ_MODEL / GROQ_VISION_MODEL). To use OpenAI instead set `OPENAI_API_KEY` and `AI_PROVIDER=openai`.
 Never put an API key in the mobile app, the web page or an `EXPO_PUBLIC_` variable: it lives only on the server.
@@ -64,11 +64,25 @@ Apple only lets signed apps onto an iPhone, so pick one:
 2. **TestFlight / App Store**: needs an Apple Developer account ($99/year). `npx eas-cli build -p ios --profile production` then `npx eas-cli submit -p ios`. EAS builds in the cloud, so no Mac is needed.
 3. **Ad-hoc install link**: `npx eas-cli build -p ios --profile preview` (also needs the developer account; register the iPhone with `npx eas-cli device:create`).
 
+## 4. Premium subscription
+Each person gets `FREE_RECIPES` recipes (10) in total, then needs Premium. People pay on the website through Razorpay, by UPI or card, and get a Premium code (their Razorpay subscription id) that also unlocks the Android app. It is off until these steps are done:
+1. In the [Razorpay Dashboard](https://dashboard.razorpay.com), make sure Subscriptions is enabled. Try everything in **Test mode** first; live mode has its own keys and plans.
+2. Under Subscriptions > Plans, create a monthly plan of ₹99 and a yearly plan of ₹499. The site shows the prices set there.
+3. Under Account & Settings > API keys, generate a key.
+4. On the server (Render > the service > Environment), set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_PLAN_MONTHLY`, `RAZORPAY_PLAN_YEARLY`, `CONTACT_EMAIL` and `SUBSCRIPTION_ENABLED=true`.
+5. For live payments, Razorpay asks for links to these pages: `/about`, `/contact`, `/pricing`, `/terms`, `/privacy` and `/refunds`. Read them first, because they are your promises to customers.
+
+**Android:** Google Play forbids leading people from the app to another way to pay. The app may say that Premium is on the website and accept a code, but it must not link to the website, and neither may the Play listing. `/privacy` opens from the app, so it must not link there either.
+
+The app keeps its own count of free recipes, and the server keeps one in memory that resets when it restarts. Clearing the app's data therefore gives someone their free recipes again, and a Premium code works on any number of devices. Closing both gaps needs a database.
+
 ## API
 - `GET /health`
 - `POST /api/recipes/generate` `{ ingredients: string[], preferences?: { cuisine, mealType, diet, servings, difficulty, maxMinutes, avoid, avoidTitles } }`
 - `POST /api/ingredients/detect` `{ imageBase64, mimeType }`
 - `POST /api/reports` `{ reason, recipe }` (logged as `RECIPE_REPORT`)
+- `GET /api/subscription` with `x-install-id` and, for subscribers, `x-premium-code` (free recipes used, plans and Premium status)
+- `POST /api/subscription/checkout` `{ plan: "monthly" | "yearly" }` (website only) and `POST /api/subscription/cancel` with `x-premium-code`
 - `GET /privacy` (privacy policy page)
 Send `x-app-token` when the server sets `APP_API_TOKEN`.
 
