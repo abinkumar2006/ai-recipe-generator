@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.2.0 — Google Play release
+- "Report this recipe" on every AI recipe, in all 8 languages.
+- Privacy policy at `/privacy`, linked from Profile > About.
+- Picking a gallery photo no longer asks for photo access; the microphone permission is gone; the app only uses HTTPS.
+- The AI ignores non-food ingredients and refuses offensive text.
+
 ## 4.1.0 — languages and dish pictures
 - App in 8 languages: English, Hindi, Tamil, Malayalam, Telugu, Kannada, Bengali, Marathi. Pick on first launch, from the language button on Home, or in Profile.
 - Recipes are written by the AI in the chosen language, and read-aloud uses that language's voice.

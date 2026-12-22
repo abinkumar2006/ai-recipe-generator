@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { ScrollViewInstance, TextInputInstance } from "react-native";
 import {
-  ActivityIndicator, Alert, BackHandler, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share,
+  ActivityIndicator, Alert, BackHandler, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Share,
   StatusBar, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -18,7 +18,8 @@ const HOSTED_API_URL = "https://ai-recipe-generator-ig3r.onrender.com";
 const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL
   || (Platform.OS === "web" && typeof window !== "undefined" && /^https?:/.test(window.location.origin) ? window.location.origin : HOSTED_API_URL);
 const REQUEST_TIMEOUT_MS = 90_000;
-const VERSION = "5.1.0";
+const VERSION = "5.2.0";
+const PRIVACY_URL = `${HOSTED_API_URL}/privacy`;
 
 type AlertButton = { text: string; onPress?: () => void; style?: "default" | "cancel" | "destructive" };
 /** Alert.alert does nothing on react-native-web, so fall back to the browser's dialogs there. */
@@ -313,11 +314,9 @@ export default function App() {
   }
 
   async function detectIngredients(source: "camera" | "library") {
-    const permission = source === "camera"
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      notify(t("permTitle"), source === "camera" ? t("permCamera") : t("permPhotos"));
+    // The gallery uses the system photo picker, which hands over only the chosen photo and needs no permission.
+    if (source === "camera" && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+      notify(t("permTitle"), t("permCamera"));
       return;
     }
     const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], base64: true, quality: 0.5, allowsEditing: false };
@@ -361,6 +360,16 @@ export default function App() {
     notify(t("shoppingList"), fresh.length
       ? t("addedItems", { n: fresh.length })
       : t("nothingAdded"));
+  }
+  /** Google Play requires a way to report AI content without leaving the app. */
+  function reportRecipe(item: Recipe) {
+    const labels: Record<string, string> = { offensive: t("reportOffensive"), unsafe: t("reportUnsafe"), incorrect: t("reportIncorrect"), other: t("reportOther") };
+    setPicker({ title: t("reportTitle"), options: Object.keys(labels), value: "", label: v => labels[v], onPick: async reason => {
+      try {
+        await api_fetch("/api/reports", { reason, language: tr.info.ai, recipe: { title: item.title, description: item.description, ingredients: item.ingredients.map(x => x.name), steps: item.steps, imagePrompt: item.imagePrompt || "" } });
+        notify(t("reportThanks"), t("reportThanksText"));
+      } catch (e: any) { notify(t("reportFail"), e.message || t("tryAgain")); }
+    } });
   }
   async function shareText(title: string, message: string) {
     try { await Share.share({ title, message }); } catch { /* cancelled */ }
@@ -585,7 +594,7 @@ export default function App() {
           ? <View style={s.loadingBox}><Image source={PHOTO.pan} style={s.loadingArt} /><ActivityIndicator size="large" color={C.brand} /><Text style={s.loadingText}>{t("loadingText")}</Text></View>
           : recipe
             ? <RecipeView recipe={recipe} loading={loading} speaking={speaking} have={items}
-                onShop={() => addToShopping(recipe)} onAnother={() => generate(true)} onCook={() => { tap(); setCookStep(0); }}
+                onReport={() => reportRecipe(recipe)} onShop={() => addToShopping(recipe)} onAnother={() => generate(true)} onCook={() => { tap(); setCookStep(0); }}
                 onSpeak={() => speaking ? stopSpeaking() : speak(recipe.steps.map((x, i) => `Step ${i + 1}. ${x}`).join(" "))} />
             : <Empty icon="restaurant-outline" title={t("noRecipeTitle")} text={t("noRecipeText")}
                 action={t("addIngredients")} onAction={() => setTab("Home")} />}
@@ -678,6 +687,7 @@ export default function App() {
           <SectionHead title={t("about")} />
           <Card>
             <Row icon="information-circle-outline" tint="blue" label={t("version")} value={VERSION} onPress={() => { const n = versionTaps + 1; setVersionTaps(n); if (n >= 7) setShowServer(true); }} />
+            <Row icon="shield-checkmark-outline" tint="green" label={t("privacyPolicy")} onPress={() => { Linking.openURL(PRIVACY_URL).catch(() => notify(t("privacyPolicy"), PRIVACY_URL)); }} chevron />
             <Row icon="business-outline" tint="purple" label={t("developedBy")} value={t("devqora")} last />
           </Card>
           <Text style={s.footnote}>{t("disclaimer")}</Text>
@@ -857,7 +867,7 @@ function Credit() {
 
 function RecipeView(p: {
   recipe: Recipe; loading: boolean; speaking: boolean; have: string[];
-  onShop: () => void; onAnother: () => void; onCook: () => void; onSpeak: () => void;
+  onReport: () => void; onShop: () => void; onAnother: () => void; onCook: () => void; onSpeak: () => void;
 }) {
   const { recipe } = p;
   const [section, setSection] = useState("Ingredients");
@@ -954,6 +964,8 @@ function RecipeView(p: {
       <View style={s.noticeIcon}><Ionicons name="alert-circle-outline" size={18} color={C.warnText} /></View>
       <Text style={s.noticeText}>{recipe.allergenNotes}</Text>
     </View>}
+    <Text style={[s.footnote, { marginTop: 18 }]}>{L.t("aiNote")}</Text>
+    <View style={s.inlineActions}><Pill label={L.t("report")} icon="flag-outline" onPress={p.onReport} /></View>
   </View>;
 }
 
