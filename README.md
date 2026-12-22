@@ -67,7 +67,7 @@ Apple only lets signed apps onto an iPhone, so pick one:
 ## 4. Premium subscription
 Each person gets `FREE_RECIPES` recipes (10) in total, then the app offers a Google Play subscription. It is off until these steps are done, so nobody is asked to pay before they can:
 1. In Play Console, set up a payments profile and upload a build of the app to a test track.
-2. Under Monetize > Products > Subscriptions, create a subscription with the product id `premium`. Add an auto-renewing base plan (for example monthly), set its price and activate it. The app shows every active plan and its price by itself, so changing them needs no app update.
+2. Under Monetize > Products > Subscriptions, create a subscription with the product id `premium`. Add two auto-renewing base plans, monthly at ₹99 and yearly at ₹499, and activate both. The app shows every active plan and its price by itself, so changing them needs no app update.
 3. In Google Cloud, enable the **Google Play Android Developer API**, create a service account and download its JSON key. In Play Console > Users and permissions, invite the service account's email and allow it to view financial data and manage orders and subscriptions.
 4. On the server, set `GOOGLE_SERVICE_ACCOUNT_JSON` to the whole JSON key and `SUBSCRIPTION_ENABLED=true`.
 5. Add your Gmail address under Play Console > License testing, install the app from the test track and buy Premium. License testers aren't charged.

@@ -107,7 +107,7 @@ app.get("/api/subscription", async (req, res) => {
 
 app.get("/health", (_req, res) => res.json({
   status: "ok", aiConfigured: Boolean(ai), provider: ai?.name ?? null, tokenRequired: Boolean(env.APP_API_TOKEN),
-  service: "ai-recipe-generator-api", version: "5.2.0", timestamp: new Date().toISOString(),
+  service: "ai-recipe-generator-api", version: "5.3.0", timestamp: new Date().toISOString(),
 }));
 
 /** Languages the app offers. The recipe text is written in the chosen one. */

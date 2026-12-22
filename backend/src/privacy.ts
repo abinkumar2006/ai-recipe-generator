@@ -31,11 +31,13 @@ export function privacyPage(contactEmail?: string): string {
   <li><b>Photos you choose.</b> If you take or pick a photo of ingredients, that photo goes to our server and on to Groq to identify the food in it. We don't save the photo. The app can't see your other photos.</li>
   <li><b>Dish pictures.</b> To show a picture of a recipe, the app sends a short description of the dish to Pollinations, an image generation service. Like any website, Pollinations also receives your IP address.</li>
   <li><b>Reports.</b> If you report a recipe, we receive the recipe and the reason you picked, without your name.</li>
+  <li><b>Free recipe count.</b> The app makes a random install ID and sends it to our server, which counts the free recipes made with it. It isn't linked to your name, your Google account or your phone's own identifiers.</li>
+  <li><b>Premium subscription.</b> Google Play handles the payment, so we never see your card or bank details. The app sends our server the purchase token from Google Play, and our server asks Google whether the subscription is active.</li>
   <li><b>Technical data.</b> Our server uses your IP address to limit how many requests one connection can make, and our hosting provider, Render, may keep it briefly in its logs.</li>
 </ul>
 
 <h2>What stays on your phone</h2>
-<p>Your name in the app, saved recipes, recent recipes, shopping list, preferences and language are stored on your device. We don't receive your name, saved recipes or shopping list. If backup is on in your Android settings, Google may include this data in your device backup.</p>
+<p>Your name in the app, saved recipes, recent recipes, shopping list, preferences and language are stored on your device, along with the install ID, your free recipe count and your Premium status. We don't receive your name, saved recipes or shopping list. If backup is on in your Android settings, Google may include this data in your device backup.</p>
 
 <h2>Permissions</h2>
 <p>The camera is used only when you tap Camera to photograph ingredients. You can refuse and type your ingredients instead.</p>
@@ -45,11 +47,12 @@ export function privacyPage(contactEmail?: string): string {
 <ul>
   <li>Groq (AI recipes and photo recognition): <a href="https://groq.com/privacy-policy">privacy policy</a></li>
   <li>Pollinations (dish pictures): <a href="https://pollinations.ai">pollinations.ai</a></li>
+  <li>Google Play (payments and subscription checks): <a href="https://policies.google.com/privacy">privacy policy</a></li>
   <li>Render (server hosting): <a href="https://render.com/privacy">privacy policy</a></li>
 </ul>
 
 <h2>How long data is kept</h2>
-<p>Our server handles recipe requests and photos in memory and doesn't store them in a database. Groq says it doesn't keep requests by default, but may keep some for up to 30 days to fix errors or investigate abuse. Reports and technical logs are kept in our hosting provider's logs for a limited time and are then deleted.</p>
+<p>Our server handles recipe requests and photos in memory and doesn't store them in a database. The free recipe count for an install ID is also kept only in memory and is lost when the server restarts. Google's answer about a subscription is reused for up to 10 minutes. Groq says it doesn't keep requests by default, but may keep some for up to 30 days to fix errors or investigate abuse. Reports and technical logs are kept in our hosting provider's logs for a limited time and are then deleted.</p>
 
 <h2>Deleting your data</h2>
 <p>To delete everything stored on your phone, clear the app's storage in Android settings or uninstall the app. To ask about or delete a report you sent, contact us.</p>

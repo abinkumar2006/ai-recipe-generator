@@ -32,7 +32,7 @@ export async function loadPlans(productId: string): Promise<Plan[]> {
   await connect();
   const products = (await fetchProducts({ skus: [productId], type: "subs" }) ?? []) as ProductSubscriptionAndroid[];
   const offers = products.find(p => p.id === productId)?.subscriptionOffers ?? [];
-  return offers.flatMap(o => {
+  const plans = offers.flatMap((o): Plan[] => {
     const phases = o.pricingPhasesAndroid?.pricingPhaseList ?? [];
     const period = /^P(1W|\d+[MY])$/.exec(phases[0]?.billingPeriod ?? "");
     // One phase that repeats forever is the plain plan. Trials and intro prices have more phases and need their own wording.
@@ -40,6 +40,9 @@ export async function loadPlans(productId: string): Promise<Plan[]> {
     if (!period || phases.length !== 1 || phases[0].recurrenceMode !== 1 || !o.offerTokenAndroid) return [];
     return [{ id: o.id, offerToken: o.offerTokenAndroid, price: phases[0].formattedPrice, unit: PERIOD[period[1].slice(-1) as "W" | "M" | "Y"], count: parseInt(period[1], 10) }];
   });
+  // Google Play returns plans in no fixed order; show the shortest first.
+  const months = (p: Plan) => p.count * { week: 0.25, month: 1, year: 12 }[p.unit];
+  return plans.sort((a, b) => months(a) - months(b));
 }
 
 /** Opens Google Play's payment sheet. Resolves to null if the person closes it. */

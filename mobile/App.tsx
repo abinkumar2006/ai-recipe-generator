@@ -21,7 +21,7 @@ const HOSTED_API_URL = "https://ai-recipe-generator-ig3r.onrender.com";
 const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL
   || (Platform.OS === "web" && typeof window !== "undefined" && /^https?:/.test(window.location.origin) ? window.location.origin : HOSTED_API_URL);
 const REQUEST_TIMEOUT_MS = 90_000;
-const VERSION = "5.2.0";
+const VERSION = "5.3.0";
 const PRIVACY_URL = `${HOSTED_API_URL}/privacy`;
 
 type AlertButton = { text: string; onPress?: () => void; style?: "default" | "cancel" | "destructive" };
