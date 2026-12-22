@@ -55,7 +55,8 @@ app.use(helmet({
 }));
 app.use(cors({ origin: env.CORS_ORIGIN === "*" ? true : env.CORS_ORIGIN.split(",").map(v => v.trim()) }));
 app.use(express.json({ limit: "8mb" }));
-app.use(rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: "draft-7", legacyHeaders: false }));
+// One visit to the web app loads about 30 files, so only API calls count towards the limit.
+app.use("/api", rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: "draft-7", legacyHeaders: false }));
 
 const aiLimiter = rateLimit({
   windowMs: 60_000, limit: env.AI_RATE_LIMIT, standardHeaders: "draft-7", legacyHeaders: false,
