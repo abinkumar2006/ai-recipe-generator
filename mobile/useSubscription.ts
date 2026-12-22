@@ -1,23 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { buy as buyPlan, canBuy, findPurchase, type Plan, type StorePurchase } from "./billing";
+import { pay } from "./pay";
 
 const KEY = "ai-recipe-generator-subscription-v1";
+const CONFIRM_TRIES = 5;
+const CONFIRM_WAIT_MS = 3500;
 
-/** The server's answer about this install. "unverified" means Google couldn't be asked, so access is kept. */
+export type PlanId = "monthly" | "yearly";
+export type Plan = { id: PlanId; price: string };
+/** The server's answer about this install. "unverified" means Razorpay couldn't be asked, so access is kept. */
 type Status = {
-  enabled: boolean; productId: string; freeLimit: number; used: number;
+  enabled: boolean; plans: Plan[]; freeLimit: number; used: number;
   state: "active" | "pending" | "none" | "unverified"; expiresAt: string | null; willRenew: boolean;
 };
-type Stored = { installId: string; used: number; token: string; status: Status | null };
-export type PurchaseResult = "active" | "pending" | "unconfirmed" | "none" | "cancelled";
+type Stored = { installId: string; used: number; code: string; cancelled: boolean; status: Status | null };
+export type SubscribeResult = "active" | "pending" | "unconfirmed" | "none" | "closed";
 
 const randomId = () => Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+const wait = (ms: number) => new Promise(done => setTimeout(done, ms));
 
 /** Free recipe count and Premium status. The server decides; the last answer is kept for when it can't be reached. */
 export function useSubscription(serverUrl: string) {
-  const [data, setData] = useState<Stored>({ installId: "", used: 0, token: "", status: null });
+  const [data, setData] = useState<Stored>({ installId: "", used: 0, code: "", cancelled: false, status: null });
   const ref = useRef(data);
   const ready = useRef<Promise<void> | null>(null);
   const url = useRef(serverUrl);
@@ -36,67 +41,68 @@ export function useSubscription(serverUrl: string) {
     })();
     return ready.current;
   }
-  async function headers(): Promise<Record<string, string>> {
+  async function headers(code = ref.current.code): Promise<Record<string, string>> {
     await load();
-    const { installId, token } = ref.current;
-    return { "x-install-id": installId, ...(token ? { "x-purchase-token": token } : {}) };
+    // Read again: load() may just have brought back a saved code.
+    const premiumCode = code || ref.current.code;
+    return { "x-install-id": ref.current.installId, ...(premiumCode ? { "x-premium-code": premiumCode } : {}) };
   }
-
-  /** Asks the server again. Returns null if it can't be reached. */
-  async function refresh(): Promise<Status | null> {
+  async function ask(code?: string): Promise<Status | null> {
     try {
-      const r = await fetch(`${url.current}/api/subscription`, { headers: await headers() });
-      if (!r.ok) return null;
-      const status: Status = await r.json();
-      update({ status, used: Math.max(ref.current.used, status.used) });
-      return status;
+      const r = await fetch(`${url.current}/api/subscription`, { headers: await headers(code) });
+      return r.ok ? await r.json() : null;
     } catch { return null; }
   }
-  async function apply(purchase: StorePurchase): Promise<PurchaseResult> {
-    update({ token: purchase.token });
-    const status = await refresh();
-    if (status?.state === "active") {
-      await purchase.acknowledge().catch(error => console.warn("Will acknowledge the purchase next time:", error));
-      return "active";
+  /** Asks the server again. Returns null if it can't be reached. */
+  async function refresh(): Promise<Status | null> {
+    const status = await ask();
+    if (status) update({ status, used: Math.max(ref.current.used, status.used) });
+    return status;
+  }
+
+  /** Switches Premium on with a code from the website. A code that doesn't work leaves everything as it was. */
+  async function activate(code: string): Promise<SubscribeResult> {
+    const status = await ask(code);
+    if (!status || status.state === "unverified") return "unconfirmed";
+    if (status.state !== "none") update({ code, cancelled: false, status });
+    return status.state;
+  }
+  /** Website only: takes the payment, then waits a little for Razorpay to confirm it. */
+  async function subscribe(plan: PlanId): Promise<SubscribeResult> {
+    // Keep the code from the start: paying in a UPI app can make the browser reload this page. It does nothing until it's paid.
+    const approved = await pay(url.current, plan, code => update({ code, cancelled: false }));
+    if (!approved) return (await refresh())?.state === "active" ? "active" : "closed";
+    for (let i = 0; i < CONFIRM_TRIES; i++) {
+      if (i) await wait(CONFIRM_WAIT_MS);
+      const status = await refresh();
+      if (status?.state === "active") return "active";
     }
-    if (purchase.pending || status?.state === "pending") return "pending";
-    return !status || status.state === "unverified" ? "unconfirmed" : "none";
+    return ref.current.status?.state === "pending" ? "pending" : "unconfirmed";
   }
-  /** Looks up what this Google account owns and has the server check it. */
-  async function restore(): Promise<PurchaseResult> {
-    const productId = ref.current.status?.productId;
-    if (!productId || !canBuy) return "none";
-    const purchase = await findPurchase(productId);
-    if (purchase) return apply(purchase);
-    if (ref.current.token) { update({ token: "" }); await refresh(); }
-    return "none";
-  }
-  async function buy(plan: Plan): Promise<PurchaseResult> {
-    const purchase = await buyPlan(ref.current.status!.productId, plan);
-    return purchase ? apply(purchase) : "cancelled";
-  }
-  async function sync() {
-    const status = await refresh();
-    if (status?.enabled) await restore().catch(error => console.warn("Couldn't read purchases from Google Play:", error));
+  async function cancel() {
+    const r = await fetch(`${url.current}/api/subscription/cancel`, { method: "POST", headers: await headers() });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error);
+    // Razorpay reports the plan as active until the paid time ends, so remember that it won't renew.
+    update({ cancelled: true });
   }
 
   useEffect(() => {
-    sync();
-    // Payments, renewals and cancellations can happen in Google Play while the app is in the background.
-    const sub = AppState.addEventListener("change", state => { if (state === "active") sync(); });
+    refresh();
+    // A payment can be confirmed, or a plan can end, while the app is in the background.
+    const sub = AppState.addEventListener("change", state => { if (state === "active") refresh(); });
     return () => sub.remove();
   }, [serverUrl]);
 
-  const { status, used } = data;
+  const { status, used, code } = data;
   const enabled = !!status?.enabled;
-  const premium = enabled && (status.state === "active" || (status.state === "unverified" && !!data.token));
+  const premium = enabled && !!code && (status.state === "active" || status.state === "unverified");
   const freeLimit = status?.freeLimit ?? 0;
   return {
-    enabled, premium, freeLimit, left: Math.max(0, freeLimit - used),
-    productId: status?.productId ?? "", expiresAt: status?.expiresAt ?? null, willRenew: !!status?.willRenew,
+    enabled, premium, freeLimit, left: Math.max(0, freeLimit - used), plans: status?.plans ?? [], code,
+    expiresAt: status?.expiresAt ?? null, willRenew: !!status?.willRenew && !data.cancelled,
     /** True when the next recipe needs a subscription. */
     blocked: enabled && !premium && used >= freeLimit,
-    headers, buy, restore,
+    headers: () => headers(), refresh, activate, subscribe, cancel,
     /** Call after each recipe that was made. */
     countRecipe() { if (enabled && !premium) update({ used: ref.current.used + 1 }); else if (!status) refresh(); },
     /** Call when the server says the free recipes are gone. */

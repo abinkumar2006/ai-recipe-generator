@@ -65,21 +65,24 @@ Apple only lets signed apps onto an iPhone, so pick one:
 3. **Ad-hoc install link**: `npx eas-cli build -p ios --profile preview` (also needs the developer account; register the iPhone with `npx eas-cli device:create`).
 
 ## 4. Premium subscription
-Each person gets `FREE_RECIPES` recipes (10) in total, then the app offers a Google Play subscription. It is off until these steps are done, so nobody is asked to pay before they can:
-1. In Play Console, set up a payments profile and upload a build of the app to a test track.
-2. Under Monetize > Products > Subscriptions, create a subscription with the product id `premium`. Add two auto-renewing base plans, monthly at ₹99 and yearly at ₹499, and activate both. The app shows every active plan and its price by itself, so changing them needs no app update.
-3. In Google Cloud, enable the **Google Play Android Developer API**, create a service account and download its JSON key. In Play Console > Users and permissions, invite the service account's email and allow it to view financial data and manage orders and subscriptions.
-4. On the server, set `GOOGLE_SERVICE_ACCOUNT_JSON` to the whole JSON key and `SUBSCRIPTION_ENABLED=true`.
-5. Add your Gmail address under Play Console > License testing, install the app from the test track and buy Premium. License testers aren't charged.
+Each person gets `FREE_RECIPES` recipes (10) in total, then needs Premium. People pay on the website through Razorpay, by UPI or card, and get a Premium code (their Razorpay subscription id) that also unlocks the Android app. It is off until these steps are done:
+1. In the [Razorpay Dashboard](https://dashboard.razorpay.com), make sure Subscriptions is enabled. Try everything in **Test mode** first; live mode has its own keys and plans.
+2. Under Subscriptions > Plans, create a monthly plan of ₹99 and a yearly plan of ₹499. The site shows the prices set there.
+3. Under Account & Settings > API keys, generate a key.
+4. On the server (Render > the service > Environment), set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_PLAN_MONTHLY`, `RAZORPAY_PLAN_YEARLY`, `CONTACT_EMAIL` and `SUBSCRIPTION_ENABLED=true`.
+5. For live payments, Razorpay asks for links to these pages: `/about`, `/contact`, `/pricing`, `/terms`, `/privacy` and `/refunds`. Read them first, because they are your promises to customers.
 
-The app keeps its own count of free recipes, and the server keeps one in memory that resets when it restarts. Clearing the app's data therefore gives someone their free recipes again; closing that gap needs a database.
+**Android:** Google Play forbids leading people from the app to another way to pay. The app may say that Premium is on the website and accept a code, but it must not link to the website, and neither may the Play listing. `/privacy` opens from the app, so it must not link there either.
+
+The app keeps its own count of free recipes, and the server keeps one in memory that resets when it restarts. Clearing the app's data therefore gives someone their free recipes again, and a Premium code works on any number of devices. Closing both gaps needs a database.
 
 ## API
 - `GET /health`
 - `POST /api/recipes/generate` `{ ingredients: string[], preferences?: { cuisine, mealType, diet, servings, difficulty, maxMinutes, avoid, avoidTitles } }`
 - `POST /api/ingredients/detect` `{ imageBase64, mimeType }`
 - `POST /api/reports` `{ reason, recipe }` (logged as `RECIPE_REPORT`)
-- `GET /api/subscription` with `x-install-id` and, for subscribers, `x-purchase-token` (free recipes used and Premium status)
+- `GET /api/subscription` with `x-install-id` and, for subscribers, `x-premium-code` (free recipes used, plans and Premium status)
+- `POST /api/subscription/checkout` `{ plan: "monthly" | "yearly" }` (website only) and `POST /api/subscription/cancel` with `x-premium-code`
 - `GET /privacy` (privacy policy page)
 Send `x-app-token` when the server sets `APP_API_TOKEN`.
 

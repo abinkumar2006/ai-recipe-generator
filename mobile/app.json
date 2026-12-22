@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.abinkumar.airecipegenerator",
-      "versionCode": 11,
+      "versionCode": 12,
       "adaptiveIcon": {
         "backgroundColor": "#0B0E14",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -53,8 +53,7 @@
           }
         }
       ],
-      "expo-font",
-      "expo-iap"
+      "expo-font"
     ]
   }
 }

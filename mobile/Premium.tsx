@@ -1,60 +1,50 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { canBuy, loadPlans, type Plan } from "./billing";
 import type { translator } from "./i18n";
+import { canPay } from "./pay";
 import { C, withFont } from "./theme";
-import type { PurchaseResult, Subscription } from "./useSubscription";
-
-const PACKAGE_NAME = "com.abinkumar.airecipegenerator";
-/** Google Play's own page for changing or cancelling the subscription. */
-export function manageSubscription(productId: string) {
-  Linking.openURL(`https://play.google.com/store/account/subscriptions?sku=${encodeURIComponent(productId)}&package=${PACKAGE_NAME}`).catch(() => {});
-}
+import type { Plan, PlanId, SubscribeResult, Subscription } from "./useSubscription";
 
 type T = ReturnType<typeof translator>["t"];
-function priceText(t: T, { price: p, unit, count: n }: Plan) {
-  if (unit === "month") return n === 1 ? t("perMonth", { p }) : n === 12 ? t("perYear", { p }) : t("perMonths", { p, n });
-  if (unit === "year") return n === 1 ? t("perYear", { p }) : t("perMonths", { p, n: n * 12 });
-  return t("perWeek", { p });
-}
+type Notify = (title: string, message?: string, buttons?: { text: string; onPress?: () => void; style?: "cancel" | "destructive" }[]) => void;
+type Shared = { sub: Subscription; t: T; brandFont: boolean; notify: Notify };
+const priceText = (t: T, plan: Plan) => t(plan.id === "monthly" ? "perMonth" : "perYear", { p: plan.price });
 
-export function PremiumSheet({ visible, onClose, sub, t, brandFont, privacyUrl, notify }: {
-  visible: boolean; onClose: () => void; sub: Subscription; t: T; brandFont: boolean; privacyUrl: string;
-  notify: (title: string, message?: string) => void;
-}) {
+/**
+ * The screen shown when the free recipes run out. The website sells the plans here. Phones only say that Premium is
+ * on the website and accept a code: Google Play forbids a link or button that leads to another way to pay.
+ */
+export function PremiumSheet({ visible, onClose, sub, t, brandFont, privacyUrl, notify }: Shared & { visible: boolean; onClose: () => void; privacyUrl: string }) {
   const s = brandFont ? sBrand : base;
-  /** null while loading, [] when Google Play has nothing to sell. */
-  const [plans, setPlans] = useState<Plan[] | null>(null);
-  const [chosen, setChosen] = useState("");
-  const [busy, setBusy] = useState<"buy" | "restore" | null>(null);
-  const plan = plans?.find(p => p.id === chosen);
+  const [chosen, setChosen] = useState<PlanId>("monthly");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState<"pay" | "code" | "plans" | null>(null);
+  const plan = sub.plans.find(p => p.id === chosen);
 
-  async function load() {
-    setPlans(null);
-    let found: Plan[] = [];
-    try { found = await loadPlans(sub.productId); } catch (error) { console.warn("Couldn't load plans:", error); }
-    setPlans(found); setChosen(found[0]?.id ?? "");
-  }
-  useEffect(() => { if (visible && canBuy) load(); }, [visible]);
+  async function load() { setBusy("plans"); await sub.refresh(); setBusy(null); }
+  useEffect(() => { if (visible && canPay && !sub.plans.length) load(); }, [visible]);
 
-  async function run(kind: "buy" | "restore", action: () => Promise<PurchaseResult>) {
+  async function run(kind: "pay" | "code", action: () => Promise<SubscribeResult>) {
     setBusy(kind);
     try {
       const result = await action();
-      if (result === "cancelled") return;
-      if (result === "none") { notify(t("premiumNotFound"), t("premiumNotFoundText")); return; }
-      onClose();
-      if (result === "active") notify(t("premiumThanks"), t("premiumThanksText"));
+      if (result === "closed") return;
+      if (result === "none") { notify(t("codeBad"), t("codeBadText")); return; }
+      if (result === "active" || kind === "pay") { onClose(); setCode(""); }
+      if (result === "active") notify(t("premiumThanks"), kind === "pay" ? `${t("premiumThanksText")} ${t("codeHelp")}` : t("premiumThanksText"));
       else if (result === "pending") notify(t("premiumPending"), t("premiumPendingText"));
-      else notify(t("premiumUnconfirmed"), t("premiumUnconfirmedText"));
-    } catch (e: any) { notify(t(kind === "buy" ? "purchaseFail" : "plansFail"), kind === "buy" ? e.message : ""); } finally { setBusy(null); }
+      else notify(t("premiumUnconfirmed"), kind === "pay" ? t("premiumUnconfirmedText") : t("tryAgain"));
+    } catch (e: any) { notify(t("purchaseFail"), e.message || t("tryAgain")); } finally { setBusy(null); }
   }
 
   const benefits = [["infinite", t("premiumUnlimited")], ["heart", t("premiumFree")], ["calendar", t("premiumCancel")]] as const;
+  const links = canPay
+    ? [[t("terms"), "/terms"], [t("refunds"), "/refunds"], [t("privacyPolicy"), privacyUrl]]
+    : [[t("privacyPolicy"), privacyUrl]];
   return <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-    <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={s.page} showsVerticalScrollIndicator={false}>
+    <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={s.page} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
       <View style={s.hero}>
         <Image source={require("./assets/photos/hero.jpg")} style={s.heroImg} resizeMode="cover" />
         <LinearGradient pointerEvents="none" colors={["rgba(8,8,12,0.25)", "rgba(8,8,12,0)", C.bg]} locations={[0, 0.35, 1]} style={StyleSheet.absoluteFill} />
@@ -71,37 +61,79 @@ export function PremiumSheet({ visible, onClose, sub, t, brandFont, privacyUrl, 
           </View>)}
         </View>
 
-        {!canBuy ? <Text style={s.note}>{t("premiumAndroidOnly")}</Text>
-          : plans === null ? <ActivityIndicator color={C.brand} style={{ marginVertical: 36 }} />
-          : plans.length === 0 ? <>
+        {!canPay ? <Text style={s.website}>{t("premiumOnWebsite")}</Text>
+          : busy === "plans" ? <ActivityIndicator color={C.brand} style={{ marginVertical: 36 }} />
+          : !plan ? <>
             <Text style={s.note}>{t("plansFail")}</Text>
             <Pressable onPress={load} style={[s.btn, s.btnQuiet]} accessibilityRole="button"><Text style={s.btnText}>{t("tryAgainBtn")}</Text></Pressable>
           </>
           : <>
             <View style={s.plans}>
-              {plans.map(p => <Pressable key={p.id} onPress={() => setChosen(p.id)} style={[s.plan, p.id === chosen && s.planOn]}
+              {sub.plans.map(p => <Pressable key={p.id} onPress={() => setChosen(p.id)} style={[s.plan, p.id === chosen && s.planOn]}
                 accessibilityRole="radio" accessibilityState={{ checked: p.id === chosen }}>
                 <Text style={s.planText}>{priceText(t, p)}</Text>
                 <Ionicons name={p.id === chosen ? "checkmark-circle" : "ellipse-outline"} size={22} color={p.id === chosen ? C.brand : C.faint} />
               </Pressable>)}
             </View>
-            <Pressable onPress={() => plan && run("buy", () => sub.buy(plan))} disabled={!plan || !!busy} style={[s.btn, !!busy && { opacity: 0.7 }]} accessibilityRole="button">
-              {busy === "buy" ? <ActivityIndicator color="#fff" /> : <Text style={s.btnText}>{t("subscribe")}</Text>}
+            <Pressable onPress={() => run("pay", () => sub.subscribe(chosen))} disabled={!!busy} style={[s.btn, !!busy && { opacity: 0.7 }]} accessibilityRole="button">
+              {busy === "pay" ? <ActivityIndicator color="#fff" /> : <Text style={s.btnText}>{t("subscribe")}</Text>}
             </Pressable>
-            {plan && <Text style={s.terms}>{t("subscribeTerms", { p: priceText(t, plan) })}</Text>}
+            <Text style={s.terms}>{t("payMethods")}{"\n"}{t("subscribeTerms", { p: priceText(t, plan) })}</Text>
           </>}
 
+        <View style={s.codeBox}>
+          <Text style={s.codeLabel}>{t("haveCode")}</Text>
+          <View style={s.codeRow}>
+            <TextInput style={s.codeInput} value={code} onChangeText={setCode} placeholder="sub_…" placeholderTextColor={C.faint}
+              autoCapitalize="none" autoCorrect={false} accessibilityLabel={t("premiumCode")} />
+            <Pressable onPress={() => run("code", () => sub.activate(code.trim()))} disabled={!code.trim() || !!busy} style={[s.codeBtn, (!code.trim() || !!busy) && { opacity: 0.5 }]} accessibilityRole="button">
+              {busy === "code" ? <ActivityIndicator color="#fff" /> : <Text style={s.codeBtnText}>{t("activate")}</Text>}
+            </Pressable>
+          </View>
+        </View>
+
         <View style={s.links}>
-          {canBuy && <Pressable onPress={() => run("restore", sub.restore)} disabled={!!busy} hitSlop={8} accessibilityRole="button">
-            <Text style={s.link}>{t("restore")}</Text>
-          </Pressable>}
-          <Pressable onPress={() => Linking.openURL(privacyUrl).catch(() => {})} hitSlop={8} accessibilityRole="link">
-            <Text style={s.link}>{t("privacyPolicy")}</Text>
-          </Pressable>
+          {links.map(([label, href]) => <Pressable key={href} onPress={() => Linking.openURL(href).catch(() => {})} hitSlop={8} accessibilityRole="link">
+            <Text style={s.link}>{label}</Text>
+          </Pressable>)}
         </View>
       </View>
     </ScrollView>
   </Modal>;
+}
+
+/** Premium in Profile: free recipes left, or the subscriber's code, dates and cancel button. */
+export function PremiumSection({ sub, t, brandFont, notify, locale, onOpen }: Shared & { locale: string; onOpen: () => void }) {
+  const s = brandFont ? sBrand : base;
+  if (!sub.premium) {
+    return <Pressable onPress={onOpen} style={s.card} accessibilityRole="button">
+      <View style={s.cardRow}>
+        <Ionicons name="star" size={20} color={C.warnText} />
+        <Text style={s.cardTitle}>{sub.left ? t("premiumLeft", { n: sub.left }) : t("premiumNoneLeft", { n: sub.freeLimit })}</Text>
+        <Ionicons name="chevron-forward" size={17} color={C.faint} />
+      </View>
+    </Pressable>;
+  }
+  const date = sub.expiresAt && new Date(sub.expiresAt).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" });
+  async function cancel() {
+    try { await sub.cancel(); notify(t("premiumCancelled")); }
+    catch (e: any) { notify(t("cancelFail"), e.message || t("tryAgain")); }
+  }
+  return <View style={s.card}>
+    <View style={s.cardRow}>
+      <Ionicons name="star" size={20} color={C.warnText} />
+      <Text style={s.cardTitle}>{t("premiumActive")}</Text>
+      {!!date && <Text style={s.cardText}>{t(sub.willRenew ? "renewsOn" : "endsOn", { d: date })}</Text>}
+    </View>
+    <Text style={s.code} selectable>{t("premiumCode")}: {sub.code}</Text>
+    <Text style={[s.cardText, { marginTop: 4 }]}>{t("codeHelp")}</Text>
+    <View style={s.cardLinks}>
+      <Pressable onPress={() => Share.share({ message: sub.code }).catch(() => {})} hitSlop={8} accessibilityRole="button"><Text style={s.link}>{t("share")}</Text></Pressable>
+      {sub.willRenew && <Pressable hitSlop={8} accessibilityRole="button" onPress={() => notify(t("cancelPremiumQ"), t("cancelPremiumText"), [
+        { text: t("keepPremium"), style: "cancel" }, { text: t("cancelPremium"), style: "destructive", onPress: cancel },
+      ])}><Text style={s.link}>{t("cancelPremium")}</Text></Pressable>}
+    </View>
+  </View>;
 }
 
 const base = StyleSheet.create({
@@ -122,7 +154,20 @@ const base = StyleSheet.create({
   btn: { minHeight: 58, borderRadius: 999, backgroundColor: C.brand, alignItems: "center", justifyContent: "center", marginTop: 16, paddingHorizontal: 20 },
   btnQuiet: { backgroundColor: C.fill },
   btnText: { fontSize: 16.5, fontWeight: "700", color: "#fff" },
+  codeBox: { marginTop: 28, gap: 10 },
+  codeLabel: { fontSize: 14.5, fontWeight: "600", color: C.text },
+  codeRow: { flexDirection: "row", gap: 10 },
+  codeInput: { flex: 1, minWidth: 0, minHeight: 52, borderRadius: 16, paddingHorizontal: 16, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, color: C.text, fontSize: 15 },
+  codeBtn: { minHeight: 52, borderRadius: 16, paddingHorizontal: 18, backgroundColor: C.fill, alignItems: "center", justifyContent: "center" },
+  codeBtnText: { fontSize: 15, fontWeight: "700", color: C.text },
+  card: { backgroundColor: C.card, borderRadius: 24, padding: 18 },
+  cardRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  cardTitle: { flex: 1, fontSize: 16, fontWeight: "700", color: C.text },
+  cardText: { fontSize: 14, lineHeight: 20, color: C.sub },
+  code: { fontSize: 15, fontWeight: "700", color: C.text, marginTop: 14 },
+  cardLinks: { flexDirection: "row", flexWrap: "wrap", gap: 22, marginTop: 16 },
   terms: { fontSize: 13, lineHeight: 19, color: C.sub, textAlign: "center", marginTop: 12 },
+  website: { fontSize: 16.5, lineHeight: 25, color: C.text, fontWeight: "600", marginTop: 28 },
   note: { fontSize: 14.5, lineHeight: 21, color: C.sub, marginTop: 28 },
   links: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 24, marginTop: 26 },
   link: { fontSize: 14, color: C.brandDark, fontWeight: "600" },

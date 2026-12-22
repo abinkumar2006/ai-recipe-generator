@@ -13,7 +13,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { translator, LANGS, type LangCode } from "./i18n";
 import { C, withFont } from "./theme";
 import { useSubscription } from "./useSubscription";
-import { manageSubscription, PremiumSheet } from "./Premium";
+import { PremiumSection, PremiumSheet } from "./Premium";
 import { useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from "@expo-google-fonts/plus-jakarta-sans";
 
 const HOSTED_API_URL = "https://ai-recipe-generator-ig3r.onrender.com";
@@ -649,12 +649,7 @@ export default function App() {
 
           {sub.enabled && <>
             <SectionHead title="Premium" />
-            <Card>
-              <Row icon="star-outline" tint="yellow" label="Premium" value={sub.premium ? t("premiumActive") : t("premiumLeft", { n: sub.left })} chevron last
-                onPress={() => sub.premium ? manageSubscription(sub.productId) : setShowPremium(true)} />
-            </Card>
-            {sub.premium && sub.expiresAt && <Text style={s.footnote}>{t(sub.willRenew ? "renewsOn" : "endsOn", {
-              d: new Date(sub.expiresAt).toLocaleDateString(tr.info.speech, { day: "numeric", month: "long", year: "numeric" }) })}</Text>}
+            <PremiumSection sub={sub} t={t} brandFont={lang === "en"} locale={tr.info.speech} notify={notify} onOpen={() => setShowPremium(true)} />
           </>}
 
           <SectionHead title={t("language")} />

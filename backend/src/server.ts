@@ -8,8 +8,9 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { cleanUserText, detectionSchema, recipeSchema } from "./recipe.js";
 import { createProvider } from "./ai.js";
+import { aboutPage, contactPage, pricingPage, refundsPage, termsPage } from "./pages.js";
 import { privacyPage } from "./privacy.js";
-import { cachedLookup, createPlayLookup, FreeUsage, NOT_SUBSCRIBED, type PurchaseLookup } from "./subscription.js";
+import { cachedLookup, createRazorpay, FreeUsage, isCode, NOT_SUBSCRIBED } from "./subscription.js";
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
@@ -31,43 +32,53 @@ const envSchema = z.object({
   AI_RATE_LIMIT: z.coerce.number().int().positive().default(10),
   /** Public contact email shown on the privacy policy page. */
   CONTACT_EMAIL: z.email().optional(),
-  /** Turns on the free limit and the Premium screen. Keep it off until the subscription can be bought on Google Play. */
+  /** Turns on the free limit and the Premium screen. Keep it off until the Razorpay settings below work. */
   SUBSCRIPTION_ENABLED: z.enum(["true", "false"]).default("false"),
   /** Recipes each person can generate for free, in total, before they need Premium. */
   FREE_RECIPES: z.coerce.number().int().nonnegative().default(10),
-  /** Subscription product id in Play Console. Its price and billing periods are set there. */
-  PLAY_PRODUCT_ID: z.string().default("premium"),
-  PLAY_PACKAGE_NAME: z.string().default("com.abinkumar.airecipegenerator"),
-  /** Contents of the JSON key of a service account that may view subscriptions in Play Console. */
-  GOOGLE_SERVICE_ACCOUNT_JSON: z.string().optional(),
+  /** From Razorpay Dashboard > Account & Settings > API keys. */
+  RAZORPAY_KEY_ID: z.string().optional(),
+  RAZORPAY_KEY_SECRET: z.string().optional(),
+  /** Plan ids from Razorpay Dashboard > Subscriptions > Plans. The prices are set there. */
+  RAZORPAY_PLAN_MONTHLY: z.string().optional(),
+  RAZORPAY_PLAN_YEARLY: z.string().optional(),
+  RAZORPAY_BASE_URL: z.url().default("https://api.razorpay.com/v1"),
   TRUST_PROXY: z.coerce.number().int().nonnegative().default(1),
 });
 const env = envSchema.parse(process.env);
 const ai = createProvider(env);
-const subscriptionEnabled = env.SUBSCRIPTION_ENABLED === "true";
-if (subscriptionEnabled && !env.GOOGLE_SERVICE_ACCOUNT_JSON) {
-  throw new Error("SUBSCRIPTION_ENABLED needs GOOGLE_SERVICE_ACCOUNT_JSON, or paid subscriptions can't be checked.");
+const NO_KEY = "AI is not configured. Add GROQ_API_KEY (or OPENAI_API_KEY) to backend/.env and restart the server.";
+/** Set only when the subscription is switched on. */
+const razorpay = env.SUBSCRIPTION_ENABLED === "true" ? connectRazorpay() : null;
+function connectRazorpay() {
+  const { RAZORPAY_KEY_ID: keyId, RAZORPAY_KEY_SECRET: keySecret, RAZORPAY_PLAN_MONTHLY: monthly, RAZORPAY_PLAN_YEARLY: yearly } = env;
+  if (!keyId || !keySecret || !monthly || !yearly) {
+    throw new Error("SUBSCRIPTION_ENABLED needs RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_PLAN_MONTHLY and RAZORPAY_PLAN_YEARLY.");
+  }
+  const client = createRazorpay({ keyId, keySecret, baseUrl: env.RAZORPAY_BASE_URL, plans: { monthly, yearly } });
+  return { ...client, lookup: cachedLookup(client.lookup) };
 }
 const freeUsage = new FreeUsage(env.FREE_RECIPES);
-let lookupPurchase: PurchaseLookup = cachedLookup(env.GOOGLE_SERVICE_ACCOUNT_JSON
-  ? createPlayLookup({ serviceAccountJson: env.GOOGLE_SERVICE_ACCOUNT_JSON, packageName: env.PLAY_PACKAGE_NAME, productId: env.PLAY_PRODUCT_ID })
-  : async () => NOT_SUBSCRIBED);
-/** Tests replace the call to Google with this. */
-export function setPurchaseLookup(lookup: PurchaseLookup) { lookupPurchase = lookup; }
-const NO_KEY = "AI is not configured. Add GROQ_API_KEY (or OPENAI_API_KEY) to backend/.env and restart the server.";
 
 export const app = express();
 app.disable("x-powered-by");
 // Needed behind Render/Railway/Fly so rate limiting sees the real client IP.
 app.set("trust proxy", env.TRUST_PROXY);
+/** Razorpay's checkout runs in a frame on the web page and opens a window for some banks. */
+const RAZORPAY_HOSTS = "https://*.razorpay.com";
 app.use(helmet({
+  crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
+  referrerPolicy: { policy: "strict-origin-when-cross-origin" },
   contentSecurityPolicy: {
     directives: {
-      "script-src": ["'self'", "'unsafe-inline'"],
+      "script-src": ["'self'", "'unsafe-inline'", RAZORPAY_HOSTS],
       "script-src-attr": ["'none'"],
       "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
       "font-src": ["'self'", "https://fonts.gstatic.com"],
-      "img-src": ["'self'", "data:", "blob:", "https://image.pollinations.ai"],
+      "img-src": ["'self'", "data:", "blob:", "https://image.pollinations.ai", RAZORPAY_HOSTS],
+      "connect-src": ["'self'", RAZORPAY_HOSTS],
+      "frame-src": [RAZORPAY_HOSTS],
+      "form-action": ["'self'", RAZORPAY_HOSTS],
       // Off so the page also works over plain http on a LAN address while testing.
       "upgrade-insecure-requests": null,
     },
@@ -94,15 +105,40 @@ const personOf = (req: express.Request) => {
   return /^[\w-]{16,64}$/.test(id) ? `install:${id}` : `ip:${req.ip}`;
 };
 const entitlementOf = async (req: express.Request) => {
-  const token = req.get("x-purchase-token");
-  return token && token.length <= 2000 ? lookupPurchase(token) : NOT_SUBSCRIBED;
+  const code = req.get("x-premium-code") ?? "";
+  return razorpay && isCode(code) ? razorpay.lookup(code) : NOT_SUBSCRIBED;
 };
 
 app.get("/api/subscription", async (req, res) => {
-  const entitlement = subscriptionEnabled ? await entitlementOf(req) : NOT_SUBSCRIBED;
+  const [entitlement, plans] = await Promise.all([entitlementOf(req), razorpay?.plans().catch(error => { console.error("Couldn't load plans:", error); return []; }) ?? []]);
   return res.set("Cache-Control", "no-store").json({
-    enabled: subscriptionEnabled, productId: env.PLAY_PRODUCT_ID, freeLimit: env.FREE_RECIPES, used: freeUsage.used(personOf(req)), ...entitlement,
+    enabled: Boolean(razorpay), plans, freeLimit: env.FREE_RECIPES, used: freeUsage.used(personOf(req)), ...entitlement,
   });
+});
+
+/** Only the website calls this: Google Play doesn't let the Android app take payments outside Google Play. */
+app.post("/api/subscription/checkout", aiLimiter, async (req, res) => {
+  const parsed = z.object({ plan: z.enum(["monthly", "yearly"]) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Unknown plan" });
+  if (!razorpay) return res.status(404).json({ error: "Premium isn't available yet." });
+  try {
+    return res.status(201).json(await razorpay.create(parsed.data.plan));
+  } catch (error) {
+    console.error("Checkout error:", error);
+    return res.status(502).json({ error: "Couldn't start the payment. Please try again." });
+  }
+});
+
+app.post("/api/subscription/cancel", aiLimiter, async (req, res) => {
+  const code = req.get("x-premium-code") ?? "";
+  if (!razorpay || !isCode(code)) return res.status(404).json({ error: "Subscription not found." });
+  try {
+    await razorpay.cancel(code);
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error("Cancel error:", error);
+    return res.status(502).json({ error: "Couldn't cancel the subscription. Please try again." });
+  }
 });
 
 app.get("/health", (_req, res) => res.json({
@@ -154,7 +190,7 @@ app.post("/api/recipes/generate", aiLimiter, requireToken, async (req, res) => {
   if (!ai) return res.status(503).json({ error: NO_KEY });
 
   const person = personOf(req);
-  const paid = !subscriptionEnabled || ["active", "unverified"].includes((await entitlementOf(req)).state);
+  const paid = !razorpay || ["active", "unverified"].includes((await entitlementOf(req)).state);
   if (!paid && !freeUsage.take(person)) {
     return res.status(402).json({ error: `You've used your ${env.FREE_RECIPES} free recipes. Subscribe in the latest version of the app to make more.`, code: "free_limit" });
   }
@@ -216,7 +252,12 @@ app.post("/api/reports", aiLimiter, requireToken, (req, res) => {
   return res.status(201).json({ ok: true });
 });
 
-app.get("/privacy", (_req, res) => res.type("html").send(privacyPage(env.CONTACT_EMAIL)));
+const pages = { privacy: privacyPage, about: aboutPage, contact: contactPage, terms: termsPage, refunds: refundsPage };
+for (const [name, page] of Object.entries(pages)) app.get(`/${name}`, (_req, res) => res.type("html").send(page(env.CONTACT_EMAIL)));
+app.get("/pricing", async (_req, res) => {
+  const plans = await razorpay?.plans().catch(() => []) ?? [];
+  return res.type("html").send(pricingPage(env.FREE_RECIPES, plans));
+});
 
 if (env.SERVE_WEB === "true") {
   // The web demo (public/index.html) calls this same server, so one hosted URL is both the demo link and the app's backend.
