@@ -75,3 +75,19 @@ test("health reports the AI provider", async () => {
   const body = await (await fetch(`${base}/health`)).json();
   assert.ok("provider" in body);
 });
+
+test("accepts a recipe report and rejects an unknown reason", async () => {
+  const send = (reason: string) => fetch(`${base}/api/reports`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason, recipe: { title: "Toast" } }),
+  });
+  assert.equal((await send("offensive")).status, 201);
+  assert.equal((await send("bogus")).status, 400);
+});
+
+test("serves the privacy policy", async () => {
+  const r = await fetch(`${base}/privacy`);
+  assert.equal(r.status, 200);
+  const html = await r.text();
+  assert.match(html, /Privacy policy/);
+  assert.match(html, /Devqora/);
+});

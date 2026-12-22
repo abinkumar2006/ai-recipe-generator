@@ -56,7 +56,7 @@ cd android && ./gradlew assembleRelease
 # APK: android/app/build/outputs/apk/release/app-release.apk
 ```
 Or in the cloud: `npx eas-cli build -p android --profile preview` (free Expo account).
-For Google Play, create your own upload keystore and build an `.aab` (`--profile production`).
+For Google Play, build a signed bundle with your upload key: `./gradlew bundleRelease -Pandroid.injected.signing.store.file=... -Pandroid.injected.signing.store.password=... -Pandroid.injected.signing.key.alias=... -Pandroid.injected.signing.key.password=...`. Never commit the key.
 
 ### iOS
 Apple only lets signed apps onto an iPhone, so pick one:
@@ -68,7 +68,9 @@ Apple only lets signed apps onto an iPhone, so pick one:
 - `GET /health`
 - `POST /api/recipes/generate` `{ ingredients: string[], preferences?: { cuisine, mealType, diet, servings, difficulty, maxMinutes, avoid, avoidTitles } }`
 - `POST /api/ingredients/detect` `{ imageBase64, mimeType }`
+- `POST /api/reports` `{ reason, recipe }` (logged as `RECIPE_REPORT`)
+- `GET /privacy` (privacy policy page)
 Send `x-app-token` when the server sets `APP_API_TOKEN`.
 
 ## Before a public launch
-Real authentication and per-user quotas, a hosted database if you want sync across devices, HTTPS only (then turn off `usesCleartextTraffic` in `app.json`), your own release keystore, privacy policy and Play Data safety form, crash reporting. Nutrition values are AI estimates; users must verify allergens and food safety.
+Real authentication and per-user quotas, a hosted database if you want sync across devices, crash reporting. Set `CONTACT_EMAIL` on the server so the privacy policy at `/privacy` shows it. Nutrition values are AI estimates; users must verify allergens and food safety.

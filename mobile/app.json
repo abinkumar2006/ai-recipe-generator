@@ -2,7 +2,7 @@
   "expo": {
     "name": "AI Recipe Generator",
     "slug": "ai-recipe-generator",
-    "version": "5.1.0",
+    "version": "5.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.abinkumar.airecipegenerator",
-      "versionCode": 9,
+      "versionCode": 10,
       "adaptiveIcon": {
         "backgroundColor": "#0B0E14",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -27,6 +27,9 @@
       },
       "permissions": [
         "CAMERA"
+      ],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -38,14 +41,15 @@
         "expo-image-picker",
         {
           "photosPermission": "Allow AI Recipe Generator to read photos of your ingredients.",
-          "cameraPermission": "Allow AI Recipe Generator to take photos of your ingredients."
+          "cameraPermission": "Allow AI Recipe Generator to take photos of your ingredients.",
+          "microphonePermission": false
         }
       ],
       [
         "expo-build-properties",
         {
           "android": {
-            "usesCleartextTraffic": true
+            "usesCleartextTraffic": false
           }
         }
       ],
